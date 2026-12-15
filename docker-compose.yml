@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shareflix
+      POSTGRES_PASSWORD: shareflix
+      POSTGRES_DB: shareflix_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shareflix"]
+      interval: 5s
+      retries: 10
+
+  # Serveur SMTP de test : capture les e-mails envoyés (http://localhost:8025)
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  db_data:

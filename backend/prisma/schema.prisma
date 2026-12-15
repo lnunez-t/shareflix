@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  name                String
+  passwordHash        String
+  /// Date du dernier changement de mot de passe (information / audit).
+  passwordChangedAt   DateTime  @default(now())
+  /// Incrémenté à chaque changement de mot de passe : invalide immédiatement tous les access tokens.
+  tokenVersion        Int       @default(0)
+  /// Date au-delà de laquelle le mot de passe doit être changé (rotation obligatoire).
+  passwordExpiresAt   DateTime
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  bio                 String?   @db.VarChar(160)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  passwordHistory     PasswordHistory[]
+  memberships         GroupMember[]
+  proposals           Proposal[]
+  votes               Vote[]
+  lists               List[]
+  followedLists       ListFollow[]
+  watched             Watched[]
+  reviews             Review[]
+  notifications       Notification[] @relation("NotificationRecipient")
+  sentNotifications   Notification[] @relation("NotificationActor")
+}
+
+/// Refresh tokens opaques, stockés hachés (SHA-256), avec rotation et détection de réutilisation.
+model RefreshToken {
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  userId     String
+  /// Tous les tokens issus d'une même connexion partagent la même famille.
+  familyId   String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  /// Renseigné quand le token a été remplacé par rotation normale (≠ révocation de sécurité).
+  rotatedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  userAgent  String?
+  ip         String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Tokens de réinitialisation : usage unique, durée de vie courte, stockés hachés.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Anciens hashs, pour interdire la réutilisation des N derniers mots de passe.
+model PasswordHistory {
+  id           String   @id @default(uuid())
+  userId       String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue : copie locale minimale des titres TMDB référencés par l'app
+// ---------------------------------------------------------------------------
+
+enum MediaType {
+  movie
+  tv
+}
+
+model Media {
+  id         String    @id @default(uuid())
+  mediaType  MediaType
+  tmdbId     Int
+  title      String
+  posterPath String?
+  year       Int?
+  genres     String[]
+  updatedAt  DateTime  @updatedAt
+
+  proposals     Proposal[]
+  listItems     ListItem[]
+  watched       Watched[]
+  reviews       Review[]
+  notifications Notification[]
+
+  @@unique([mediaType, tmdbId])
+}
+
+// ---------------------------------------------------------------------------
+// Groupes, propositions et votes
+// ---------------------------------------------------------------------------
+
+enum GroupRole {
+  OWNER
+  MEMBER
+}
+
+model Group {
+  id         String   @id @default(uuid())
+  name       String   @db.VarChar(50)
+  /// Code d'invitation aléatoire, régénérable par le propriétaire.
+  inviteCode String   @unique
+  createdAt  DateTime @default(now())
+
+  members       GroupMember[]
+  proposals     Proposal[]
+  notifications Notification[]
+}
+
+model GroupMember {
+  groupId  String
+  userId   String
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+enum ProposalStatus {
+  TO_WATCH
+  WATCHED
+}
+
+model Proposal {
+  id           String         @id @default(uuid())
+  groupId      String
+  mediaId      String
+  proposedById String
+  status       ProposalStatus @default(TO_WATCH)
+  createdAt    DateTime       @default(now())
+  watchedAt    DateTime?
+
+  group      Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  media      Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  proposedBy User  @relation(fields: [proposedById], references: [id], onDelete: Cascade)
+  votes      Vote[]
+
+  @@unique([groupId, mediaId])
+  @@index([groupId, status])
+}
+
+model Vote {
+  proposalId String
+  userId     String
+  /// +1 ou -1
+  value      Int
+  createdAt  DateTime @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Listes personnelles
+// ---------------------------------------------------------------------------
+
+model List {
+  id        String   @id @default(uuid())
+  ownerId   String
+  name      String   @db.VarChar(50)
+  isPublic  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items     ListItem[]
+  followers ListFollow[]
+
+  @@index([ownerId])
+}
+
+model ListItem {
+  id      String   @id @default(uuid())
+  listId  String
+  mediaId String
+  addedAt DateTime @default(now())
+
+  list  List  @relation(fields: [listId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, mediaId])
+}
+
+model ListFollow {
+  listId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([listId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Historique, avis et notifications
+// ---------------------------------------------------------------------------
+
+model Watched {
+  userId    String
+  mediaId   String
+  watchedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mediaId])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String
+  mediaId   String
+  /// Note de 1 à 10
+  rating    Int
+  comment   String?  @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mediaId])
+  @@index([mediaId])
+}
+
+enum NotificationType {
+  PROPOSAL
+  VOTE
+  MEMBER_JOINED
+  REVIEW
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  actorId   String
+  type      NotificationType
+  groupId   String?
+  mediaId   String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user  User   @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  group Group? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  media Media? @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}

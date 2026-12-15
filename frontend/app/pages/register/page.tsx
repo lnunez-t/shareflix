@@ -1,202 +1,124 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AuthShell, { FormAlert } from "@/components/AuthShell";
+import { useAuth } from "@/components/AuthProvider";
 import Button from "@/components/Button";
+import { CheckIcon, LockIcon, MailIcon, UserIcon } from "@/components/Icons";
+import Input from "@/components/Input";
+import PasswordStrength from "@/components/PasswordStrength";
+import { ApiError, authApi } from "@/lib/api";
+import { checkPassword } from "@/lib/passwordPolicy";
 
 export default function RegisterPage() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const router = useRouter();
+  const { setUser } = useAuth();
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
   const [accepted, setAccepted] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const update = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const policy = checkPassword(form.password, { email: form.email, name: form.name });
+
+  function validate() {
+    const errs: Record<string, string> = {};
+    if (form.name.trim().length < 2) errs.name = "Indique ton nom (2 caractères minimum).";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = "Adresse e-mail invalide.";
+    if (!policy.valid) errs.password = "Le mot de passe ne respecte pas toutes les règles.";
+    if (form.confirmPassword !== form.password) errs.confirmPassword = "Les mots de passe ne correspondent pas.";
+    if (!accepted) errs.acceptTerms = "Tu dois accepter les conditions pour continuer.";
+    return errs;
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setGlobalError(null);
+    const errs = validate();
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    setLoading(true);
+    try {
+      const { user } = await authApi.register({ ...form, acceptTerms: accepted });
+      setUser(user);
+      router.replace("/pages/home");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === "EMAIL_TAKEN") setErrors({ email: err.message });
+        else if (Object.keys(err.fields).length) setErrors(err.fields);
+        else setGlobalError(err.message);
+      } else {
+        setGlobalError("Une erreur est survenue.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
-    <main className="min-h-screen bg-[#08080D] px-6 py-10 text-white">
-      <section className="mx-auto flex max-w-md flex-col gap-8">
+    <AuthShell backHref="/">
+      <div className="text-center">
+        <h1 className="text-3xl font-bold">Créer un compte</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+          Rejoignez ShareFlix et profitez de soirées
+          <br />
+          cinéma inoubliables avec vos amis.
+        </p>
+      </div>
 
-        {/* Logo */}
-        <div className="flex flex-col items-center gap-3">
-          <div className="relative flex items-center justify-center w-24 h-24">
-            <Image
-              src="/logo.png"
-              alt="ShareFlix logo"
-              width={72}
-              height={72}
-              priority
-              className="relative z-10"
-            />
-          </div>
+      <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
+        {globalError && <FormAlert>{globalError}</FormAlert>}
+
+        <Input label="Nom complet" icon={<UserIcon />} placeholder="Ex : Emma Dupont" autoComplete="name"
+          value={form.name} onChange={update("name")} error={errors.name} maxLength={60} />
+
+        <Input label="Adresse e-mail" icon={<MailIcon />} type="email" placeholder="exemple@email.com"
+          autoComplete="email" value={form.email} onChange={update("email")} error={errors.email} maxLength={254} />
+
+        <div className="flex flex-col gap-3">
+          <Input label="Mot de passe" icon={<LockIcon />} type="password" placeholder="············"
+            autoComplete="new-password" value={form.password} onChange={update("password")}
+            error={errors.password} maxLength={128} />
+          <PasswordStrength password={form.password} context={{ email: form.email, name: form.name }} />
         </div>
 
-        {/* Titre */}
-        <div className="text-center">
-          <h1 className="text-3xl font-bold">Créer un compte</h1>
-          <p className="mt-2 text-sm text-[#A1A1AA] leading-relaxed">
-            Rejoignez ShareFlix et profitez de soirées<br />
-            cinéma inoubliables avec vos amis.
-          </p>
-        </div>
+        <Input label="Confirmer le mot de passe" icon={<LockIcon />} type="password" placeholder="············"
+          autoComplete="new-password" value={form.confirmPassword} onChange={update("confirmPassword")}
+          error={errors.confirmPassword} maxLength={128} />
 
-        {/* Formulaire */}
-        <form className="flex flex-col gap-5">
-
-          {/* Nom complet */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-white">Nom complet</label>
-            <div className="flex items-center gap-3 h-13 rounded-2xl border border-[#2A2A36] bg-[#1E1E28] px-4">
-              {/* Icône user */}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-              </svg>
-              <input
-                className="flex-1 bg-transparent text-white placeholder:text-[#A1A1AA] outline-none text-sm"
-                placeholder="Ex : Emma Dupont"
-                type="text"
-                autoComplete="name"
-              />
-            </div>
-          </div>
-
-          {/* Adresse e-mail */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-white">Adresse e-mail</label>
-            <div className="flex items-center gap-3 h-13 rounded-2xl border border-[#2A2A36] bg-[#1E1E28] px-4">
-              {/* Icône mail */}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="4" width="20" height="16" rx="2" />
-                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-              </svg>
-              <input
-                className="flex-1 bg-transparent text-white placeholder:text-[#A1A1AA] outline-none text-sm"
-                placeholder="exemple@email.com"
-                type="email"
-                autoComplete="email"
-              />
-            </div>
-          </div>
-
-          {/* Mot de passe */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-white">Mot de passe</label>
-            <div className="flex items-center gap-3 h-13 rounded-2xl border border-[#2A2A36] bg-[#1E1E28] px-4">
-              {/* Icône cadenas */}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <input
-                className="flex-1 bg-transparent text-white placeholder:text-[#A1A1AA] outline-none text-sm"
-                placeholder="············"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="text-[#A1A1AA] hover:text-white transition-colors"
-                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-              >
-                {showPassword ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
-            </div>
-            <p className="text-xs text-[#A1A1AA] px-1">
-              8 caractères minimum avec une majuscule, un chiffre et un caractère spécial.
-            </p>
-          </div>
-
-          {/* Confirmer le mot de passe */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-white">Confirmer le mot de passe</label>
-            <div className="flex items-center gap-3 h-13 rounded-2xl border border-[#2A2A36] bg-[#1E1E28] px-4">
-              {/* Icône cadenas */}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <input
-                className="flex-1 bg-transparent text-white placeholder:text-[#A1A1AA] outline-none text-sm"
-                placeholder="············"
-                type={showConfirm ? "text" : "password"}
-                autoComplete="new-password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm((v) => !v)}
-                className="text-[#A1A1AA] hover:text-white transition-colors"
-                aria-label={showConfirm ? "Masquer la confirmation" : "Afficher la confirmation"}
-              >
-                {showConfirm ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* CGU */}
-          <label className="flex items-start gap-3 cursor-pointer">
-            <div className="relative mt-0.5 flex-shrink-0">
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={() => setAccepted((v) => !v)}
-                className="sr-only"
-              />
-              <div
-                className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${
-                  accepted
-                    ? "bg-gradient-to-br from-[#FF3B6B] to-[#8B2CFF] border-transparent"
-                    : "border-[#2A2A36] bg-[#1E1E28]"
-                }`}
-              >
-                {accepted && (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
-              </div>
-            </div>
-            <span className="text-sm text-white leading-relaxed">
-              J&apos;accepte les{" "}
-              <span className="text-[#FF3B6B] font-medium cursor-pointer hover:underline">Conditions d&apos;utilisation</span>
-              {" "}et la{" "}
-              <span className="text-[#FF3B6B] font-medium cursor-pointer hover:underline">Politique de confidentialité</span>
+        <div className="flex flex-col gap-1.5">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" checked={accepted} onChange={() => setAccepted((v) => !v)} className="peer sr-only" />
+            <span
+              className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#8B2CFF] ${
+                accepted ? "border-transparent bg-gradient-to-br from-[#FF3B6B] to-[#8B2CFF]" : "border-[#2A2A36] bg-[#1E1E28]"
+              }`}
+            >
+              {accepted && <CheckIcon size={12} className="text-white" />}
+            </span>
+            <span className="text-sm leading-relaxed text-white">
+              J&apos;accepte les <span className="font-medium text-[#FF3B6B]">Conditions d&apos;utilisation</span> et la{" "}
+              <span className="font-medium text-[#FF3B6B]">Politique de confidentialité</span>
             </span>
           </label>
+          {errors.acceptTerms && <p role="alert" className="px-1 text-xs text-[#FF3B6B]">{errors.acceptTerms}</p>}
+        </div>
 
-          {/* Bouton */}
-          <Button type="submit">Se connecter</Button>
-        </form>
+        <Button type="submit" loading={loading}>Créer mon compte</Button>
+      </form>
 
-        {/* Lien connexion */}
-        <p className="text-center text-sm text-[#A1A1AA]">
-          Déjà un compte ?{" "}
-          <Link href="/pages/login" className="font-semibold text-[#FF3B6B] hover:underline">
-            Se connecter
-          </Link>
-        </p>
-
-      </section>
-    </main>
+      <p className="text-center text-sm text-[#A1A1AA]">
+        Déjà un compte ?{" "}
+        <Link href="/pages/login" className="font-semibold text-[#FF3B6B] hover:underline">
+          Se connecter
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

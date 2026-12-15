@@ -1,0 +1,72 @@
+# ShareFlix
+
+L'app pour choisir quoi regarder, ensemble.
+
+- `frontend/` — Next.js 16 + Tailwind 4 (port 3001)
+- `backend/` — Express 5 + TypeScript + Prisma 7 + PostgreSQL (port 4000)
+
+## Démarrage en local
+
+```bash
+# 1. Base de données (au choix)
+docker compose up -d            # Postgres + Mailpit (http://localhost:8025)
+# … ou un Postgres local avec un utilisateur/une base « shareflix »
+
+# 2. Backend
+cd backend
+cp ../.env.example .env         # puis remplir JWT_ACCESS_SECRET (voir le commentaire)
+npm install
+npx prisma migrate dev          # crée les tables
+npm run dev
+
+# 3. Frontend
+cd ../frontend
+echo 'NEXT_PUBLIC_API_URL="http://localhost:4000"' > .env.local
+npm install
+npm run dev                     # http://localhost:3001
+```
+
+**Catalogue de films** : créer une clé gratuite sur https://www.themoviedb.org/settings/api et la mettre
+dans `backend/.env` (`TMDB_API_KEY=` — clé v3 ou jeton de lecture v4). Sans elle, recherche et fiches renvoient une erreur 503.
+
+Sans SMTP configuré, les e-mails (lien de réinitialisation) s'affichent dans la console du backend.
+
+Tests backend (base `shareflix_test` requise) : `cd backend && npm test`
+
+## Fonctionnalités
+
+| Écran | Route | API |
+|---|---|---|
+| Accueil (groupes, « À regarder ensemble ») | `/pages/home` | `GET /me/home` |
+| Recherche, tendances, genres | `/pages/search` | `GET /catalog/trending · search · genres · discover` |
+| Fiche film / série | `/pages/movie/movie-123` ou `tv-123` | `GET /catalog/:type/:id`, `PUT …/watched`, `PUT/DELETE …/review` |
+| Groupes, création, invitation | `/pages/groups`, `/pages/groups/join?code=…` | `GET/POST /groups`, `POST /groups/join` |
+| Groupe : propositions et votes | `/pages/groups/:id` | `…/proposals`, `PUT …/proposals/:pid/vote` |
+| Mes listes / listes suivies | `/pages/lists`, `/pages/lists/:id` | `/lists`, `/lists/:id/items`, `/lists/:id/follow` |
+| Notifications | `/pages/notifications` | `GET /me/notifications`, `POST /me/notifications/read` |
+| Profil, paramètres | `/pages/profile`, `/pages/profile/settings` | `GET/PATCH /me/profile`, `POST /auth/change-password` |
+| Profil d'un membre | `/pages/users/:id` | `GET /users/:id` |
+
+Règles d'accès : un groupe n'est visible que par ses membres (404 sinon) ; seul le créateur renomme, supprime,
+retire un membre ou régénère le code ; une liste privée n'est visible que par son propriétaire ; le profil d'un
+utilisateur n'est visible que si l'on partage un groupe ; les e-mails ne sont jamais exposés aux autres membres ;
+les titres sont toujours récupérés depuis TMDB côté serveur (jamais pris tels quels du client).
+
+## Authentification
+
+| Élément | Choix |
+|---|---|
+| Hachage | Argon2id (19 MiB, t=2) |
+| Session | Access token JWT 15 min + refresh token opaque 7 j, en cookies `httpOnly`, `SameSite=Strict`, `Secure` en prod |
+| Refresh | Rotation à chaque usage ; rejouer un ancien token révoque toute la session (détection de vol) |
+| Révocation | `tokenVersion` dans le JWT : un changement de mot de passe invalide immédiatement tous les access tokens |
+| Lien de réinitialisation | 256 bits aléatoires, stocké haché (SHA-256), valable 30 min, usage unique, un seul lien actif |
+| Expiration du mot de passe | 90 jours ; à la connexion suivante, l'utilisateur est redirigé vers le choix d'un nouveau mot de passe |
+| Politique de mot de passe | 12–128 caractères, minuscule, majuscule, chiffre, caractère spécial, pas d'espace en bord, pas 3 caractères identiques à la suite, pas de mot de passe courant, ni nom ni e-mail, pas l'un des 5 derniers |
+| Brute force | Verrouillage 15 min après 5 échecs + rate limiting par IP |
+| Énumération de comptes | Même réponse (et même temps de calcul) pour e-mail inconnu / mauvais mot de passe ; « mot de passe oublié » répond toujours pareil |
+| CSRF | Cookies `SameSite=Strict` + vérification de l'`Origin` + JSON obligatoire |
+| Après réinitialisation | Toutes les sessions sont déconnectées et un e-mail de confirmation est envoyé |
+
+La politique de mot de passe existe en deux copies identiques :
+`backend/src/lib/passwordPolicy.ts` (fait foi) et `frontend/lib/passwordPolicy.ts` (affichage en direct).
