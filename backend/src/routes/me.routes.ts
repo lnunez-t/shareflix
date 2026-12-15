@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/errors.js";
+import { MAX_STREAMS_PER_USER, publish, streamCount, subscribe } from "../lib/events.js";
 import { avatarUrl, parseImage, sendImage } from "../lib/images.js";
 import { mediaDto, publicUserSelect, userDto } from "../lib/media.js";
 import { idParam } from "../lib/params.js";
@@ -142,19 +143,28 @@ meRouter.delete("/", rateLimiters.resetPassword, async (req, res) => {
 
 // ---------- Notifications ----------
 
+export const NOTIFICATIONS_PAGE_SIZE = 30;
+
+/** Pagination par curseur (id de la dernière notification reçue) : stable même si d'autres arrivent. */
 meRouter.get("/notifications", async (req, res) => {
   const userId = req.userId!;
-  const notifications = await prisma.notification.findMany({
+  const { cursor } = z.object({ cursor: z.uuid().optional() }).parse(req.query);
+  const rows = await prisma.notification.findMany({
     where: { userId },
     include: {
       actor: { select: publicUserSelect },
       group: { select: { id: true, name: true } },
+      list: { select: { id: true, name: true } },
       media: true,
     },
-    orderBy: { createdAt: "desc" },
-    take: 50,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: NOTIFICATIONS_PAGE_SIZE + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
+  const hasMore = rows.length > NOTIFICATIONS_PAGE_SIZE;
+  const notifications = rows.slice(0, NOTIFICATIONS_PAGE_SIZE);
   res.json({
+    nextCursor: hasMore ? notifications.at(-1)!.id : null,
     notifications: notifications.map((n) => ({
       id: n.id,
       type: n.type,
@@ -162,13 +172,53 @@ meRouter.get("/notifications", async (req, res) => {
       createdAt: n.createdAt,
       actor: userDto(n.actor),
       group: n.group,
+      list: n.list,
       media: n.media ? mediaDto(n.media) : null,
     })),
   });
 });
 
+// ---------- Temps réel (Server-Sent Events) ----------
+
+/**
+ * Flux d'événements de l'utilisateur. Il se ferme à l'expiration de l'access token :
+ * le navigateur se reconnecte et passe de nouveau par requireAuth (session révoquée = fin du flux).
+ */
+meRouter.get("/events", async (req, res) => {
+  const userId = req.userId!;
+  if (streamCount(userId) >= MAX_STREAMS_PER_USER) {
+    throw new HttpError(429, "TOO_MANY_STREAMS", "Trop de connexions ouvertes.");
+  }
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-store",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no", // pas de mise en tampon derrière nginx
+  });
+
+  const sendUnread = async () => {
+    const unread = await prisma.notification.count({ where: { userId, read: false } });
+    if (!res.writableEnded) res.write(`event: notification\ndata: ${JSON.stringify({ unread })}\n\n`);
+  };
+  res.write("retry: 5000\n\n");
+  await sendUnread();
+
+  const unsubscribe = subscribe(userId, () => void sendUnread().catch(() => {}));
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), 25_000);
+  const ttl = Math.max(1_000, (req.tokenExp ?? 0) * 1000 - Date.now());
+  const expiry = setTimeout(() => res.end(), ttl);
+
+  const cleanup = () => {
+    unsubscribe();
+    clearInterval(heartbeat);
+    clearTimeout(expiry);
+  };
+  res.on("close", cleanup);
+});
+
 meRouter.post("/notifications/read", async (req, res) => {
   await prisma.notification.updateMany({ where: { userId: req.userId!, read: false }, data: { read: true } });
+  publish([req.userId!], { type: "notification" }); // les autres onglets mettent leur pastille à jour
   res.status(204).end();
 });
 

@@ -7,6 +7,8 @@ import { prisma } from "../lib/prisma.js";
 declare module "express-serve-static-core" {
   interface Request {
     userId?: string;
+    /** Expiration de l'access token (secondes depuis l'epoch). */
+    tokenExp?: number;
   }
 }
 
@@ -25,5 +27,6 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 
   req.userId = user.id;
+  req.tokenExp = payload.exp;
   next();
 }

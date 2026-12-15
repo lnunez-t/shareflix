@@ -239,6 +239,7 @@ model List {
   owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   items     ListItem[]
   followers ListFollow[]
+  notifications Notification[]
 
   @@index([ownerId])
 }
@@ -304,6 +305,7 @@ enum NotificationType {
   VOTE
   MEMBER_JOINED
   REVIEW
+  LIST_FOLLOW
 }
 
 model Notification {
@@ -313,6 +315,7 @@ model Notification {
   type      NotificationType
   groupId   String?
   mediaId   String?
+  listId    String?
   read      Boolean          @default(false)
   createdAt DateTime         @default(now())
 
@@ -320,6 +323,7 @@ model Notification {
   actor User   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
   group Group? @relation(fields: [groupId], references: [id], onDelete: Cascade)
   media Media? @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  list  List?  @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
 }

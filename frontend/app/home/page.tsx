@@ -6,6 +6,7 @@ import { useState } from "react";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import AppShell from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
+import { useLiveNotifications } from "@/components/NotificationsProvider";
 import { AvatarStack, GroupAvatar } from "@/components/Avatar";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import { BellIcon, ChevronRightIcon, PlusIcon, SearchIcon, UsersIcon } from "@/components/Icons";
@@ -33,6 +34,7 @@ function HomeContent() {
   const { user } = useAuth();
   const router = useRouter();
   const { data, error, loading, reload } = useApi<Home>("/me/home");
+  const live = useLiveNotifications();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [now] = useState(() => Date.now());
 
@@ -48,7 +50,7 @@ function HomeContent() {
         </div>
         <Link href="/notifications" aria-label="Notifications" className="relative rounded-full p-2 hover:bg-white/10">
           <BellIcon />
-          {!!data?.unreadNotifications && (
+          {!!(live.unread ?? data?.unreadNotifications) && (
             <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#FF3B6B] ring-2 ring-[#08080D]" />
           )}
         </Link>

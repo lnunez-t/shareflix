@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/errors.js";
 import { ensureMedia, mediaDto, mediaRefSchema, publicUserSelect, userDto } from "../lib/media.js";
+import { notify } from "../lib/notify.js";
 import { idParam } from "../lib/params.js";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -165,11 +166,14 @@ listsRouter.post("/:id/follow", async (req, res) => {
   const userId = req.userId!;
   const list = await requireReadable(listId, userId);
   if (list.ownerId === userId) throw new HttpError(400, "OWN_LIST", "Tu ne peux pas suivre ta propre liste.");
-  await prisma.listFollow.upsert({
-    where: { listId_userId: { listId, userId } },
-    create: { listId, userId },
-    update: {},
-  });
+  const { count } = await prisma.listFollow.createMany({ data: [{ listId, userId }], skipDuplicates: true });
+  if (count) {
+    // Pas de rafale de notifications si quelqu'un suit / ne suit plus / suit à nouveau.
+    const recent = await prisma.notification.count({
+      where: { type: "LIST_FOLLOW", listId, actorId: userId, createdAt: { gt: new Date(Date.now() - 24 * 3600 * 1000) } },
+    });
+    if (!recent) await notify([list.ownerId], { actorId: userId, type: "LIST_FOLLOW", listId });
+  }
   res.status(204).end();
 });
 

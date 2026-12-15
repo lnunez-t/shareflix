@@ -201,13 +201,16 @@ export type ListDetails = ListSummary & {
 
 export type Notification = {
   id: string;
-  type: "PROPOSAL" | "VOTE" | "MEMBER_JOINED" | "REVIEW";
+  type: "PROPOSAL" | "VOTE" | "MEMBER_JOINED" | "REVIEW" | "LIST_FOLLOW";
   read: boolean;
   createdAt: string;
   actor: PublicUser;
   group: { id: string; name: string } | null;
+  list: { id: string; name: string } | null;
   media: MediaSummary | null;
 };
+
+export type NotificationsPage = { notifications: Notification[]; nextCursor: string | null };
 
 export type Stats = { lists: number; moviesWatched: number; showsWatched: number; reviews: number };
 export type Activity = { watchedAt: string; media: MediaSummary };

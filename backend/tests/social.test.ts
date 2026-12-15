@@ -482,3 +482,86 @@ describe("mes données (RGPD)", () => {
     expect(login.status).toBe(401);
   });
 });
+
+describe("notifications : suivi de liste, pagination, temps réel", () => {
+  it("prévient le propriétaire quand on suit sa liste, une seule fois par 24 h", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const tom = await newUser("Tom Durand", "tom@example.com");
+    const list = (await send(emma.agent, "post", "/lists", { name: "Cultes", isPublic: true })).body.list;
+
+    await send(tom.agent, "post", `/lists/${list.id}/follow`);
+    await send(tom.agent, "post", `/lists/${list.id}/follow`); // déjà suivie
+    await send(tom.agent, "delete", `/lists/${list.id}/follow`);
+    await send(tom.agent, "post", `/lists/${list.id}/follow`); // re-suivie
+
+    const { body } = await emma.agent.get("/me/notifications");
+    expect(body.notifications).toHaveLength(1);
+    expect(body.notifications[0]).toMatchObject({ type: "LIST_FOLLOW", list: { id: list.id, name: "Cultes" }, actor: { username: "tom" } });
+  });
+
+  it("pagine par curseur", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const tom = await newUser("Tom Durand", "tom@example.com");
+    const me = await prisma.user.findUniqueOrThrow({ where: { email: "emma@example.com" } });
+    await prisma.notification.createMany({
+      data: Array.from({ length: 65 }, (_, i) => ({
+        userId: me.id,
+        actorId: tom.id,
+        type: "MEMBER_JOINED" as const,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+      })),
+    });
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const res: request.Response = await emma.agent.get(`/me/notifications${cursor ? `?cursor=${cursor}` : ""}`);
+      seen.push(...res.body.notifications.map((n: { id: string }) => n.id));
+      cursor = res.body.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(new Set(seen).size).toBe(65);
+    expect((await emma.agent.get("/me/notifications?cursor=pas-un-uuid")).status).toBe(400);
+  });
+
+  it("flux temps réel : nombre de non-lus à l'ouverture puis à chaque notification", async () => {
+    const emma = await request(app)
+      .post("/auth/register")
+      .set("Origin", ORIGIN)
+      .send({ name: "Emma Dupont", username: "emma", email: "emma@example.com", password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
+    const cookie = (emma.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("sf_access="))!.split(";")[0]!;
+    const tom = await newUser("Tom Durand", "tom@example.com");
+    const list = (await request(app).post("/lists").set("Origin", ORIGIN).set("Cookie", cookie).send({ name: "Cultes", isPublic: true })).body.list;
+
+    const server = app.listen(0);
+    const { port } = server.address() as import("node:net").AddressInfo;
+    const controller = new AbortController();
+    try {
+      const res = await realFetch(`http://127.0.0.1:${port}/me/events`, { headers: { Cookie: cookie }, signal: controller.signal });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toMatch(/^text\/event-stream/);
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const nextEvent = async () => {
+        while (!/event: notification\ndata: .*\n\n/.test(buffer)) buffer += decoder.decode((await reader.read()).value);
+        const match = buffer.match(/event: notification\ndata: (.*)\n\n/)!;
+        buffer = buffer.slice(match.index! + match[0].length);
+        return JSON.parse(match[1]!);
+      };
+
+      expect(await nextEvent()).toEqual({ unread: 0 });
+      await send(tom.agent, "post", `/lists/${list.id}/follow`);
+      expect(await nextEvent()).toEqual({ unread: 1 });
+    } finally {
+      controller.abort();
+      server.close();
+    }
+  });
+
+  it("flux temps réel : refusé sans session", async () => {
+    expect((await request(app).get("/me/events")).status).toBe(401);
+  });
+});

@@ -43,7 +43,7 @@ Tests backend (base `shareflix_test` requise) : `cd backend && npm test`
 | Groupes, création, invitation, photo | `/groups`, `/groups/join?code=…` | `GET/POST /groups`, `POST /groups/join`, `GET/PUT/DELETE /groups/:id/photo` |
 | Groupe : propositions et votes | `/groups/:id` | `…/proposals`, `PUT …/proposals/:pid/vote` |
 | Mes listes / listes suivies | `/lists`, `/lists/:id` | `/lists`, `/lists/:id/items`, `/lists/:id/follow` |
-| Notifications | `/notifications` | `GET /me/notifications`, `POST /me/notifications/read` |
+| Notifications (temps réel, pagination) | `/notifications` | `GET /me/notifications?cursor=…`, `POST /me/notifications/read`, `GET /me/events` (SSE) |
 | Profil (photo, pseudo), paramètres | `/profile`, `/profile/settings` | `GET/PATCH /me/profile`, `PUT/DELETE /me/avatar`, `POST /auth/change-password` |
 | Profil d'un membre | `/users/:id` | `GET /users/:id` |
 
@@ -78,3 +78,10 @@ les titres sont toujours récupérés depuis TMDB côté serveur (jamais pris te
 
 La politique de mot de passe existe en deux copies identiques :
 `backend/src/lib/passwordPolicy.ts` (fait foi) et `frontend/lib/passwordPolicy.ts` (affichage en direct).
+
+## Temps réel
+
+`GET /me/events` est un flux Server-Sent Events : il envoie le nombre de notifications non lues à l'ouverture
+puis à chaque nouvelle notification. Il se ferme à l'expiration de l'access token ; le navigateur rafraîchit la
+session et se reconnecte. Le bus d'événements est en mémoire : avec plusieurs instances de l'API, il faudra le
+relayer (LISTEN/NOTIFY PostgreSQL ou Redis).
