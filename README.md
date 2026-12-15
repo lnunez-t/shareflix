@@ -84,7 +84,7 @@ seule adresse, les cookies de session fonctionnent donc sans nom de domaine.
   | `NODE_ENV` | `production` |
   | `DATABASE_URL` | chaîne **Transaction pooler** de Supabase |
   | `DB_POOL_MAX` | `1` |
-  | `FRONTEND_URL` | `https://<projet-front>.vercel.app` (sans `/` final) |
+  | `FRONTEND_URL` | `https://<projet-front>.vercel.app` : adresse principale du site (Domains). Plusieurs adresses possibles, séparées par des virgules |
   | `API_PUBLIC_PATH` | `/api` |
   | `JWT_ACCESS_SECRET` | 48 octets aléatoires (voir `.env.example`) |
   | `TMDB_API_KEY` | clé TMDB |
