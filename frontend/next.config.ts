@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Serveur autonome pour l'image Docker (voir Dockerfile).
+  output: "standalone",
   images: {
     remotePatterns: [new URL("https://image.tmdb.org/t/p/**")],
   },

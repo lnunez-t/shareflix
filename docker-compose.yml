@@ -21,5 +21,54 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # ---------- Application complète : docker compose --profile app up -d --build ----------
+  # Variables lues dans .env à côté de ce fichier (au minimum JWT_ACCESS_SECRET et TMDB_API_KEY).
+
+  migrate:
+    profiles: ["app"]
+    build: { context: ./backend, target: migrate }
+    environment:
+      DATABASE_URL: postgresql://shareflix:shareflix@db:5432/shareflix_db?schema=public
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    profiles: ["app"]
+    build: { context: ./backend, target: runtime }
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://shareflix:shareflix@db:5432/shareflix_db?schema=public
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3001}
+      # Requis (32 caractères minimum) : l'API refuse de démarrer sans.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-ShareFlix <no-reply@shareflix.local>}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - "3001:3001"
+    depends_on:
+      api: { condition: service_started }
+    restart: unless-stopped
+
 volumes:
   db_data:

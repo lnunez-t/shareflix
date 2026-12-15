@@ -33,6 +33,28 @@ Sans SMTP configuré, les e-mails (lien de réinitialisation) s'affichent dans l
 
 Tests backend (base `shareflix_test` requise) : `cd backend && npm test`
 
+## Déploiement avec Docker
+
+Chaque partie a son `Dockerfile` (multi-étapes, utilisateur non root, healthcheck) :
+
+- `backend/` : cible `runtime` (dépendances de production + `dist/`) et cible `migrate` (`prisma migrate deploy`) ;
+- `frontend/` : serveur Next autonome (`output: "standalone"`). `NEXT_PUBLIC_API_URL` est intégrée **au build**
+  (argument `--build-arg`).
+
+Pour lancer l'application complète en local (Postgres, Mailpit, migrations, API, frontend) :
+
+```bash
+cat > .env <<'ENV'
+JWT_ACCESS_SECRET=<48 octets aléatoires, voir .env.example>
+TMDB_API_KEY=<clé TMDB>
+ENV
+docker compose --profile app up -d --build   # http://localhost:3001, e-mails sur http://localhost:8025
+```
+
+Sans `--profile app`, `docker compose up -d` ne lance que Postgres et Mailpit (développement).
+En production, placer l'API et le frontend derrière un reverse proxy HTTPS, renseigner `FRONTEND_URL`,
+`NEXT_PUBLIC_API_URL`, `TRUST_PROXY`, un vrai SMTP, et `COOKIE_DOMAIN` si les deux sont sur des sous-domaines.
+
 ## Fonctionnalités
 
 | Écran | Route | API |
