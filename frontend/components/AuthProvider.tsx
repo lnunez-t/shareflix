@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { authApi, type User } from "@/lib/api";
+import { clearSessionHint } from "@/lib/session";
 
 type AuthContextValue = {
   user: User | null;
@@ -67,7 +68,10 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    if (!loading && !user) {
+      clearSessionHint();
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    }
   }, [loading, user, router]);
 
   if (loading || !user) return <FullPageSpinner />;

@@ -9,6 +9,7 @@ import Button from "@/components/Button";
 import { LockIcon, MailIcon } from "@/components/Icons";
 import Input from "@/components/Input";
 import { ApiError, authApi } from "@/lib/api";
+import { safeNext } from "@/lib/session";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace("/home");
+    if (user) router.replace(safeNext(new URLSearchParams(window.location.search).get("next")));
   }, [user, router]);
 
   async function onSubmit(e: React.FormEvent) {
@@ -29,7 +30,7 @@ export default function LoginPage() {
     try {
       const { user } = await authApi.login({ email, password });
       setUser(user);
-      router.replace("/home");
+      router.replace(safeNext(new URLSearchParams(window.location.search).get("next")));
     } catch (err) {
       setPassword("");
       if (err instanceof ApiError && err.code === "PASSWORD_EXPIRED" && typeof err.data.resetToken === "string") {

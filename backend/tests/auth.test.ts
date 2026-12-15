@@ -330,3 +330,17 @@ describe("course entre onglets", () => {
     expect((await refresh(r2)).status).toBe(200);
   });
 });
+
+describe("indicateur de session (sf_session)", () => {
+  it("posé à l'inscription, non httpOnly et Lax ; effacé à la déconnexion", async () => {
+    const reg = await registerUser();
+    expect(cookieValue(reg, "sf_session")).toBe("1");
+    const raw = (reg.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("sf_session="))!;
+    expect(raw).not.toMatch(/HttpOnly/i);
+    expect(raw).toMatch(/SameSite=Lax/i);
+
+    const out = await post("/auth/logout");
+    const cleared = (out.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("sf_session="))!;
+    expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+});

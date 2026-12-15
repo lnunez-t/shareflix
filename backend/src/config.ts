@@ -18,6 +18,9 @@ const envSchema = z.object({
   TMDB_API_KEY: z.string().optional(),
   /** Nombre de proxys de confiance devant l'API (pour récupérer la vraie IP client). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** Domaine du cookie indicateur de session, à partager avec le frontend s'ils sont sur deux
+   *  sous-domaines (ex. « .shareflix.fr »). Vide = domaine de l'API (suffit en local). */
+  COOKIE_DOMAIN: z.string().optional(),
 });
 
 // Une variable définie mais vide (ex. `SMTP_PORT=`) est traitée comme absente.
@@ -52,5 +55,8 @@ export const authConfig = {
   cookies: {
     access: "sf_access",
     refresh: "sf_refresh",
+    /** Simple indicateur « connecté » lu par le proxy Next pour rediriger avant l'affichage.
+     *  Ne donne aucun droit : c'est toujours l'API qui vérifie la session. */
+    session: "sf_session",
   },
 } as const;

@@ -1,6 +1,6 @@
 import { Router, type CookieOptions, type Request, type Response } from "express";
 import { z } from "zod";
-import { authConfig, isProd } from "../config.js";
+import { authConfig, env, isProd } from "../config.js";
 import { PASSWORD_MAX_LENGTH } from "../lib/passwordPolicy.js";
 import { usernameSchema } from "../lib/username.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -57,11 +57,22 @@ function setSessionCookies(res: Response, session: auth.Session) {
     path: "/auth", // n'est envoyé qu'aux routes d'authentification
     maxAge: authConfig.refreshTokenTtlSeconds * 1000,
   });
+  res.cookie(authConfig.cookies.session, "1", { ...sessionHintCookie, maxAge: authConfig.refreshTokenTtlSeconds * 1000 });
 }
+
+/** Lax (et non Strict) : un lien d'invitation ouvert depuis une autre appli doit voir l'indicateur. */
+const sessionHintCookie: CookieOptions = {
+  httpOnly: false,
+  secure: isProd,
+  sameSite: "lax",
+  path: "/",
+  domain: env.COOKIE_DOMAIN,
+};
 
 function clearSessionCookies(res: Response) {
   res.clearCookie(authConfig.cookies.access, { ...baseCookie, path: "/" });
   res.clearCookie(authConfig.cookies.refresh, { ...baseCookie, path: "/auth" });
+  res.clearCookie(authConfig.cookies.session, sessionHintCookie);
 }
 
 function meta(req: Request): auth.ClientMeta {
