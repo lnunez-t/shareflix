@@ -10,7 +10,7 @@ import {
 } from "../lib/crypto.js";
 import { HttpError } from "../lib/errors.js";
 import { avatarUrl } from "../lib/images.js";
-import { sendPasswordChangedEmail, sendPasswordResetEmail } from "../lib/mailer.js";
+import { sendPasswordChangedEmail, sendPasswordResetEmail, sendVerifyEmail } from "../lib/mailer.js";
 import { checkPassword } from "../lib/passwordPolicy.js";
 import { prisma } from "../lib/prisma.js";
 import { isUsernameConflict, usernameTaken } from "../lib/username.js";
@@ -23,6 +23,7 @@ export type PublicUser = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  emailVerified: boolean;
   passwordExpiresAt: Date;
   createdAt: Date;
 };
@@ -44,7 +45,10 @@ export function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
-type UserRecord = Omit<PublicUser, "avatarUrl"> & { avatarUpdatedAt: Date | null };
+type UserRecord = Omit<PublicUser, "avatarUrl" | "emailVerified"> & {
+  avatarUpdatedAt: Date | null;
+  emailVerifiedAt: Date | null;
+};
 
 function toPublicUser(u: UserRecord): PublicUser {
   return {
@@ -53,6 +57,7 @@ function toPublicUser(u: UserRecord): PublicUser {
     name: u.name,
     username: u.username,
     avatarUrl: avatarUrl(u),
+    emailVerified: u.emailVerifiedAt !== null,
     passwordExpiresAt: u.passwordExpiresAt,
     createdAt: u.createdAt,
   };
@@ -133,6 +138,7 @@ export async function register(
         passwordHistory: { create: { passwordHash } },
       },
     });
+    await sendVerificationLink(user);
     return createSession(user, meta);
   } catch (err) {
     if (isUsernameConflict(err)) throw usernameTaken();
@@ -382,4 +388,52 @@ export async function changePassword(
   );
   const fresh = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   return createSession(fresh, meta);
+}
+
+// ---------------------------------------------------------------------------
+// Confirmation de l'adresse e-mail
+// ---------------------------------------------------------------------------
+
+async function sendVerificationLink(user: { id: string; email: string; name: string }) {
+  const token = generateOpaqueToken();
+  await prisma.$transaction([
+    // Un seul lien actif : les précédents ne fonctionnent plus.
+    prisma.emailVerificationToken.deleteMany({ where: { userId: user.id } }),
+    prisma.emailVerificationToken.create({
+      data: {
+        tokenHash: sha256(token),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + authConfig.verifyEmailTokenTtlSeconds * 1000),
+      },
+    }),
+  ]);
+  sendVerifyEmail(user.email, user.name, token).catch((err) =>
+    console.error("Échec d'envoi de l'e-mail de confirmation d'adresse", err),
+  );
+}
+
+/** Renvoie un lien (au plus un par minute) si l'adresse n'est pas encore confirmée. */
+export async function resendVerification(userId: string): Promise<{ alreadyVerified: boolean }> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(401, "UNAUTHENTICATED", "Non authentifié.");
+  if (user.emailVerifiedAt) return { alreadyVerified: true };
+  const recent = await prisma.emailVerificationToken.findFirst({
+    where: { userId, createdAt: { gt: new Date(Date.now() - RESET_EMAIL_COOLDOWN_MS) } },
+  });
+  if (recent) throw new HttpError(429, "TOO_SOON", "Un lien vient d'être envoyé, patiente une minute.");
+  await sendVerificationLink(user);
+  return { alreadyVerified: false };
+}
+
+/** Le lien peut être ouvert sur un autre appareil : pas besoin d'être connecté. */
+export async function verifyEmail(rawToken: string): Promise<void> {
+  const now = new Date();
+  const stored = await prisma.emailVerificationToken.findUnique({ where: { tokenHash: sha256(rawToken) } });
+  if (!stored || stored.expiresAt <= now) {
+    throw new HttpError(400, "INVALID_VERIFY_TOKEN", "Ce lien est invalide ou a expiré. Demande-en un nouveau depuis l'app.");
+  }
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: stored.userId }, data: { emailVerifiedAt: now } }),
+    prisma.emailVerificationToken.deleteMany({ where: { userId: stored.userId } }),
+  ]);
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import AppShell from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { AvatarStack, GroupAvatar } from "@/components/Avatar";
@@ -52,6 +53,8 @@ function HomeContent() {
           )}
         </Link>
       </header>
+
+      <VerifyEmailBanner />
 
       {daysLeft <= 14 && (
         <Link href="/profile/settings" className="rounded-2xl border border-[#F5A524]/40 bg-[#F5A524]/10 px-4 py-3 text-sm text-[#F5C46B]">

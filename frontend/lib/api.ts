@@ -6,6 +6,7 @@ export type User = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  emailVerified: boolean;
   passwordExpiresAt: string;
   createdAt: string;
 };
@@ -95,6 +96,9 @@ export const authApi = {
     post<{ valid: true; expiresAt: string }>("/auth/reset-password/verify", { token }),
   resetPassword: (data: { token: string; password: string; confirmPassword: string }) =>
     post<{ message: string }>("/auth/reset-password", data),
+  verifyEmail: (token: string) => post<{ message: string }>("/auth/verify-email", { token }),
+  resendVerification: () =>
+    apiFetch<{ alreadyVerified: boolean }>("/auth/resend-verification", { method: "POST", body: "{}" }),
 };
 
 // ---------------------------------------------------------------------------

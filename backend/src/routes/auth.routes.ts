@@ -145,6 +145,17 @@ authRouter.post("/reset-password", rateLimiters.resetPassword, async (req, res) 
   res.json({ message: "Mot de passe réinitialisé." });
 });
 
+authRouter.post("/verify-email", rateLimiters.resetPassword, async (req, res) => {
+  const { token: raw } = z.object({ token }).parse(req.body);
+  await auth.verifyEmail(raw);
+  res.json({ message: "Adresse e-mail confirmée." });
+});
+
+authRouter.post("/resend-verification", rateLimiters.forgotPassword, requireAuth, async (req, res) => {
+  const result = await auth.resendVerification(req.userId!);
+  res.status(result.alreadyVerified ? 200 : 202).json(result);
+});
+
 const changeSchema = z
   .object({ currentPassword: password, password, confirmPassword: z.string() })
   .refine((d) => d.password === d.confirmPassword, {

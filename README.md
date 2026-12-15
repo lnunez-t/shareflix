@@ -67,6 +67,7 @@ les titres sont toujours récupérés depuis TMDB côté serveur (jamais pris te
 | Session | Access token JWT 15 min + refresh token opaque 7 j, en cookies `httpOnly`, `SameSite=Strict`, `Secure` en prod |
 | Refresh | Rotation à chaque usage ; rejouer un ancien token révoque toute la session (détection de vol) |
 | Révocation | `tokenVersion` dans le JWT : un changement de mot de passe invalide immédiatement tous les access tokens |
+| Confirmation de l'e-mail | Lien envoyé à l'inscription (256 bits, haché, 24 h, usage unique, renvoi limité à 1/min) ; le compte reste utilisable, un bandeau le rappelle |
 | Lien de réinitialisation | 256 bits aléatoires, stocké haché (SHA-256), valable 30 min, usage unique, un seul lien actif |
 | Expiration du mot de passe | 90 jours ; à la connexion suivante, l'utilisateur est redirigé vers le choix d'un nouveau mot de passe |
 | Politique de mot de passe | 12–128 caractères, minuscule, majuscule, chiffre, caractère spécial, pas d'espace en bord, pas 3 caractères identiques à la suite, pas de mot de passe courant, ni nom ni e-mail, pas l'un des 5 derniers |

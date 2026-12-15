@@ -10,6 +10,8 @@ datasource db {
 model User {
   id                  String    @id @default(uuid())
   email               String    @unique
+  /// Date de confirmation de l'adresse e-mail (null = pas encore confirmée).
+  emailVerifiedAt     DateTime?
   /// Pseudo public, unique, en minuscules (3–20 caractères : a-z, 0-9, _).
   username            String    @unique @db.VarChar(20)
   name                String
@@ -32,6 +34,7 @@ model User {
 
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   passwordHistory     PasswordHistory[]
   memberships         GroupMember[]
   proposals           Proposal[]
@@ -73,6 +76,19 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Liens de confirmation d'adresse e-mail : usage unique, stockés hachés.
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -344,3 +344,46 @@ describe("indicateur de session (sf_session)", () => {
     expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
   });
 });
+
+describe("confirmation de l'adresse e-mail", () => {
+  function lastVerifyToken(): string {
+    const mail = [...devOutbox].reverse().find((m) => m.subject.includes("Confirme"))!;
+    return mail.text.match(/verify-email\?token=([A-Za-z0-9_-]+)/)![1]!;
+  }
+
+  it("lien envoyé à l'inscription, usage unique, l'adresse devient confirmée", async () => {
+    const reg = await registerUser();
+    expect(reg.body.user.emailVerified).toBe(false);
+    const token = lastVerifyToken();
+
+    const stored = await prisma.emailVerificationToken.findFirst();
+    expect(stored!.tokenHash).toBe(sha256(token)); // jamais en clair en base
+
+    expect((await post("/auth/verify-email", { token })).status).toBe(200);
+    expect((await post("/auth/verify-email", { token })).status).toBe(400);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: "emma@example.com" } });
+    expect(user.emailVerifiedAt).not.toBeNull();
+  });
+
+  it("renvoi : un seul lien actif, délai d'une minute, inutile une fois confirmé", async () => {
+    const reg = await registerUser();
+    const access = cookieValue(reg, "sf_access")!;
+    const resend = () =>
+      request(app).post("/auth/resend-verification").set("Origin", ORIGIN).set("Cookie", `sf_access=${access}`);
+
+    const tooSoon = await resend();
+    expect(tooSoon.status).toBe(429);
+
+    await prisma.emailVerificationToken.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
+    const first = lastVerifyToken();
+    expect((await resend()).status).toBe(202);
+    expect(await prisma.emailVerificationToken.count()).toBe(1);
+    expect((await post("/auth/verify-email", { token: first })).status).toBe(400); // l'ancien lien ne marche plus
+
+    expect((await post("/auth/verify-email", { token: lastVerifyToken() })).status).toBe(200);
+    const again = await resend();
+    expect(again.status).toBe(200);
+    expect(again.body.alreadyVerified).toBe(true);
+  });
+});

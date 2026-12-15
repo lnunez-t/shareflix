@@ -81,3 +81,22 @@ export async function sendAccountDeletedEmail(to: string, name: string) {
     <p>Si ce n'était pas toi, réponds à cet e-mail au plus vite.</p>`;
   await send(to, "Ton compte ShareFlix a été supprimé", text, html);
 }
+
+export async function sendVerifyEmail(to: string, name: string, token: string) {
+  const url = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
+  const hours = Math.round(authConfig.verifyEmailTokenTtlSeconds / 3600);
+  const text = [
+    `Bonjour ${name},`,
+    "",
+    "Bienvenue sur ShareFlix ! Confirme ton adresse e-mail en ouvrant ce lien :",
+    url,
+    "",
+    `Il est valable ${hours} heures. Si tu n'as pas créé de compte, ignore cet e-mail.`,
+  ].join("\n");
+  const html = `
+    <p>Bonjour ${escapeHtml(name)},</p>
+    <p>Bienvenue sur ShareFlix ! Confirme ton adresse e-mail :</p>
+    <p><a href="${escapeHtml(url)}">Confirmer mon adresse</a></p>
+    <p>Ce lien est valable ${hours} heures. Si tu n'as pas créé de compte, ignore cet e-mail.</p>`;
+  await send(to, "Confirme ton adresse e-mail ShareFlix", text, html);
+}

@@ -44,6 +44,8 @@ export const authConfig = {
   refreshTokenTtlSeconds: 7 * 24 * 60 * 60,
   /** Durée de validité d'un lien de réinitialisation. */
   resetTokenTtlSeconds: 30 * 60,
+  /** Durée de validité d'un lien de confirmation d'adresse e-mail. */
+  verifyEmailTokenTtlSeconds: 24 * 60 * 60,
   /** Un mot de passe expire au bout de N jours et doit être changé. */
   passwordMaxAgeDays: 90,
   /** Les N derniers mots de passe ne peuvent pas être réutilisés. */
