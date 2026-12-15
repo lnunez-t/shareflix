@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { FormAlert } from "@/components/AuthShell";
-import Avatar, { AvatarStack } from "@/components/Avatar";
+import Avatar, { AvatarStack, GroupAvatar } from "@/components/Avatar";
 import Button from "@/components/Button";
-import { CheckIcon, CopyIcon, LogoutIcon, MoreIcon, PlusIcon, RefreshIcon, TrashIcon, UsersIcon } from "@/components/Icons";
+import { CameraIcon, CheckIcon, CopyIcon, LogoutIcon, MoreIcon, PlusIcon, RefreshIcon, TrashIcon, UsersIcon } from "@/components/Icons";
 import Input from "@/components/Input";
 import MediaPicker from "@/components/MediaPicker";
 import MobileHeader from "@/components/MobileHeader";
@@ -18,6 +18,7 @@ import { EmptyState, ErrorState, Spinner } from "@/components/States";
 import Tabs from "@/components/Tabs";
 import { ApiError, api, type GroupDetails, type MediaSummary, type Proposal } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
+import { ACCEPTED_IMAGE_TYPES, prepareImage } from "@/lib/image";
 import { useApi } from "@/lib/useApi";
 
 type Tab = "toWatch" | "voted" | "watched";
@@ -99,6 +100,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
       />
 
       <button type="button" onClick={() => setSheet("manage")} className="flex items-center gap-3 self-start">
+        {g.photoUrl && <GroupAvatar group={{ ...g, members: [] }} size={40} />}
         <AvatarStack users={g.members} max={6} size={32} />
       </button>
 
@@ -231,6 +233,7 @@ function ManagePanel({ group, onChanged }: { group: GroupDetails; onChanged: () 
   return (
     <div className="flex flex-col gap-5">
       {error && <FormAlert>{error}</FormAlert>}
+      {isOwner && <GroupPhotoEditor group={group} onChanged={onChanged} onError={setError} />}
       {isOwner && (
         <form
           className="flex items-end gap-2"
@@ -294,6 +297,60 @@ function ManagePanel({ group, onChanged }: { group: GroupDetails; onChanged: () 
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function GroupPhotoEditor({ group, onChanged, onError }: { group: GroupDetails; onChanged: () => void; onError: (message: string | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    onError(null);
+    try {
+      await action();
+      onChanged();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Action impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <GroupAvatar group={group} size={40} max={3} />
+      <div className="flex flex-col items-start gap-1">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+          className="flex items-center gap-2 text-sm font-semibold text-[#FF3B6B] disabled:opacity-50"
+        >
+          <CameraIcon size={16} /> {busy ? "Envoi…" : group.photoUrl ? "Changer la photo" : "Ajouter une photo"}
+        </button>
+        {group.photoUrl && !busy && (
+          <button
+            type="button"
+            onClick={() => confirm("Retirer la photo du groupe ?") && run(() => api.groups.deletePhoto(group.id))}
+            className="text-xs text-[#A1A1AA] hover:text-[#FF3B6B]"
+          >
+            Retirer la photo
+          </button>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPTED_IMAGE_TYPES}
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) run(async () => api.groups.uploadPhoto(group.id, await prepareImage(file)));
+        }}
+      />
     </div>
   );
 }

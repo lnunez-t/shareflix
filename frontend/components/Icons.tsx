@@ -103,3 +103,12 @@ export const FilmIcon = ({ size = 20, className }: IconProps) => (
 export const GlobeIcon = ({ size = 16, className }: IconProps) => (
   <svg {...base(size)} className={className}><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
 );
+export const AtIcon = ({ size = 18, className }: IconProps) => (
+  <svg {...base(size)} className={className}><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" /></svg>
+);
+export const CameraIcon = ({ size = 18, className }: IconProps) => (
+  <svg {...base(size)} className={className}><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></svg>
+);
+export const PencilIcon = ({ size = 18, className }: IconProps) => (
+  <svg {...base(size)} className={className}><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
+);

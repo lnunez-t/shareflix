@@ -4,18 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AuthShell, { FormAlert } from "@/components/AuthShell";
-import { useAuth } from "@/components/AuthProvider";
+import { RedirectIfAuthenticated, useAuth } from "@/components/AuthProvider";
 import Button from "@/components/Button";
-import { CheckIcon, LockIcon, MailIcon, UserIcon } from "@/components/Icons";
+import { AtIcon, CheckIcon, LockIcon, MailIcon, UserIcon } from "@/components/Icons";
 import Input from "@/components/Input";
 import PasswordStrength from "@/components/PasswordStrength";
 import { ApiError, authApi } from "@/lib/api";
 import { checkPassword } from "@/lib/passwordPolicy";
+import { normalizeUsername, usernameError } from "@/lib/username";
 
 export default function RegisterPage() {
   const router = useRouter();
   const { setUser } = useAuth();
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ name: "", username: "", email: "", password: "", confirmPassword: "" });
   const [accepted, setAccepted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -24,11 +25,14 @@ export default function RegisterPage() {
   const update = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const policy = checkPassword(form.password, { email: form.email, name: form.name });
+  const passwordContext = { email: form.email, name: form.name, username: normalizeUsername(form.username) };
+  const policy = checkPassword(form.password, passwordContext);
 
   function validate() {
     const errs: Record<string, string> = {};
     if (form.name.trim().length < 2) errs.name = "Indique ton nom (2 caractères minimum).";
+    const uErr = usernameError(form.username);
+    if (uErr) errs.username = uErr;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = "Adresse e-mail invalide.";
     if (!policy.valid) errs.password = "Le mot de passe ne respecte pas toutes les règles.";
     if (form.confirmPassword !== form.password) errs.confirmPassword = "Les mots de passe ne correspondent pas.";
@@ -45,12 +49,13 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const { user } = await authApi.register({ ...form, acceptTerms: accepted });
+      const { user } = await authApi.register({ ...form, username: normalizeUsername(form.username), acceptTerms: accepted });
       setUser(user);
       router.replace("/pages/home");
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === "EMAIL_TAKEN") setErrors({ email: err.message });
+        else if (err.code === "USERNAME_TAKEN") setErrors({ username: err.message });
         else if (Object.keys(err.fields).length) setErrors(err.fields);
         else setGlobalError(err.message);
       } else {
@@ -62,6 +67,7 @@ export default function RegisterPage() {
   }
 
   return (
+    <RedirectIfAuthenticated>
     <AuthShell backHref="/">
       <div className="text-center">
         <h1 className="text-3xl font-bold">Créer un compte</h1>
@@ -78,6 +84,11 @@ export default function RegisterPage() {
         <Input label="Nom complet" icon={<UserIcon />} placeholder="Ex : Emma Dupont" autoComplete="name"
           value={form.name} onChange={update("name")} error={errors.name} maxLength={60} />
 
+        <Input label="Pseudo" icon={<AtIcon />} placeholder="emma_cine" autoComplete="username"
+          autoCapitalize="none" spellCheck={false} value={form.username} onChange={update("username")}
+          error={errors.username} maxLength={21}
+          hint="3 à 20 caractères : lettres, chiffres et « _ ». Visible par les membres de tes groupes." />
+
         <Input label="Adresse e-mail" icon={<MailIcon />} type="email" placeholder="exemple@email.com"
           autoComplete="email" value={form.email} onChange={update("email")} error={errors.email} maxLength={254} />
 
@@ -85,7 +96,7 @@ export default function RegisterPage() {
           <Input label="Mot de passe" icon={<LockIcon />} type="password" placeholder="············"
             autoComplete="new-password" value={form.password} onChange={update("password")}
             error={errors.password} maxLength={128} />
-          <PasswordStrength password={form.password} context={{ email: form.email, name: form.name }} />
+          <PasswordStrength password={form.password} context={passwordContext} />
         </div>
 
         <Input label="Confirmer le mot de passe" icon={<LockIcon />} type="password" placeholder="············"
@@ -120,5 +131,6 @@ export default function RegisterPage() {
         </Link>
       </p>
     </AuthShell>
+    </RedirectIfAuthenticated>
   );
 }

@@ -9,9 +9,11 @@ import {
   verifyPassword,
 } from "../lib/crypto.js";
 import { HttpError } from "../lib/errors.js";
+import { avatarUrl } from "../lib/images.js";
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from "../lib/mailer.js";
 import { checkPassword } from "../lib/passwordPolicy.js";
 import { prisma } from "../lib/prisma.js";
+import { isUsernameConflict, usernameTaken } from "../lib/username.js";
 
 export type ClientMeta = { ip?: string; userAgent?: string };
 
@@ -19,6 +21,8 @@ export type PublicUser = {
   id: string;
   email: string;
   name: string;
+  username: string;
+  avatarUrl: string | null;
   passwordExpiresAt: Date;
   createdAt: Date;
 };
@@ -40,11 +44,15 @@ export function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
-function toPublicUser(u: PublicUser): PublicUser {
+type UserRecord = Omit<PublicUser, "avatarUrl"> & { avatarUpdatedAt: Date | null };
+
+function toPublicUser(u: UserRecord): PublicUser {
   return {
     id: u.id,
     email: u.email,
     name: u.name,
+    username: u.username,
+    avatarUrl: avatarUrl(u),
     passwordExpiresAt: u.passwordExpiresAt,
     createdAt: u.createdAt,
   };
@@ -54,7 +62,7 @@ function newPasswordExpiry(from = new Date()) {
   return new Date(from.getTime() + authConfig.passwordMaxAgeDays * DAY_MS);
 }
 
-function assertPasswordPolicy(password: string, ctx: { email: string; name: string }) {
+function assertPasswordPolicy(password: string, ctx: { email: string; name: string; username: string }) {
   const { valid, results } = checkPassword(password, ctx);
   if (!valid) {
     throw new HttpError(400, "WEAK_PASSWORD", "Le mot de passe ne respecte pas les règles de sécurité.", {
@@ -64,7 +72,7 @@ function assertPasswordPolicy(password: string, ctx: { email: string; name: stri
 }
 
 async function createSession(
-  user: PublicUser & { tokenVersion: number },
+  user: UserRecord & { tokenVersion: number },
   meta: ClientMeta, familyId: string = randomUUID()): Promise<Session> {
   const refreshToken = generateOpaqueToken();
   await prisma.refreshToken.create({
@@ -99,29 +107,37 @@ async function createResetToken(userId: string): Promise<string> {
 // ---------------------------------------------------------------------------
 
 export async function register(
-  input: { name: string; email: string; password: string },
+  input: { name: string; username: string; email: string; password: string },
   meta: ClientMeta,
 ): Promise<Session> {
   const email = normalizeEmail(input.email);
   const name = input.name.trim();
-  assertPasswordPolicy(input.password, { email, name });
+  const username = input.username; // déjà normalisé par usernameSchema
+  assertPasswordPolicy(input.password, { email, name, username });
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new HttpError(409, "EMAIL_TAKEN", "Un compte existe déjà avec cette adresse e-mail.");
   }
+  if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) throw usernameTaken();
 
   const passwordHash = await hashPassword(input.password);
-  const user = await prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash,
-      passwordExpiresAt: newPasswordExpiry(),
-      passwordHistory: { create: { passwordHash } },
-    },
-  });
-  return createSession(user, meta);
+  try {
+    const user = await prisma.user.create({
+      data: {
+        email,
+        name,
+        username,
+        passwordHash,
+        passwordExpiresAt: newPasswordExpiry(),
+        passwordHistory: { create: { passwordHash } },
+      },
+    });
+    return createSession(user, meta);
+  } catch (err) {
+    if (isUsernameConflict(err)) throw usernameTaken();
+    throw err;
+  }
 }
 
 export async function login(
@@ -273,12 +289,12 @@ export async function checkResetToken(rawToken: string) {
   return { expiresAt: stored.expiresAt };
 }
 
-type UserRow = { id: string; email: string; name: string; passwordHash: string };
+type UserRow = { id: string; email: string; name: string; username: string; passwordHash: string };
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /** Vérifie la politique + l'historique, puis renvoie le nouveau hash. */
 async function prepareNewPassword(user: UserRow, newPassword: string): Promise<string> {
-  assertPasswordPolicy(newPassword, { email: user.email, name: user.name });
+  assertPasswordPolicy(newPassword, { email: user.email, name: user.name, username: user.username });
   const history = await prisma.passwordHistory.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },

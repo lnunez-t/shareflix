@@ -39,6 +39,27 @@ export function useAuth() {
   return ctx;
 }
 
+function FullPageSpinner() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#08080D]">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2A2A36] border-t-[#FF3B6B]" />
+    </main>
+  );
+}
+
+/** Pages réservées aux visiteurs (accueil, inscription) : un utilisateur connecté part sur la home. */
+export function RedirectIfAuthenticated({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && user) router.replace("/pages/home");
+  }, [loading, user, router]);
+
+  if (loading || user) return <FullPageSpinner />;
+  return <>{children}</>;
+}
+
 /** Redirige vers la connexion si l'utilisateur n'est pas authentifié.
  *  (Confort d'affichage uniquement : la vraie protection est faite par l'API.) */
 export function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -49,12 +70,6 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
     if (!loading && !user) router.replace("/pages/login");
   }, [loading, user, router]);
 
-  if (loading || !user) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#08080D]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2A2A36] border-t-[#FF3B6B]" />
-      </main>
-    );
-  }
+  if (loading || !user) return <FullPageSpinner />;
   return <>{children}</>;
 }

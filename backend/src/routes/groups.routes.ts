@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/errors.js";
+import { groupPhotoUrl, parseImage, sendImage } from "../lib/images.js";
 import { ensureMedia, mediaDto, mediaRefSchema, publicUserSelect, userDto } from "../lib/media.js";
 import { groupMateIds, notify } from "../lib/notify.js";
 import { idParam } from "../lib/params.js";
@@ -84,6 +85,7 @@ export async function listMyGroups(userId: string) {
   return groups.map((g) => ({
     id: g.id,
     name: g.name,
+    photoUrl: groupPhotoUrl(g),
     role: g.members.find((m) => m.userId === userId)!.role,
     memberCount: g.members.length,
     members: g.members.slice(0, 4).map((m) => userDto(m.user)),
@@ -148,6 +150,7 @@ groupsRouter.get("/:id", async (req, res) => {
     group: {
       id: group.id,
       name: group.name,
+      photoUrl: groupPhotoUrl(group),
       role: me.role,
       inviteCode: group.inviteCode,
       createdAt: group.createdAt,
@@ -163,6 +166,38 @@ groupsRouter.patch("/:id", async (req, res) => {
   const { name } = z.object({ name: nameSchema }).parse(req.body);
   await prisma.group.update({ where: { id: groupId }, data: { name } });
   res.json({ group: { id: groupId, name } });
+});
+
+// ---------- Photo du groupe (visible par les membres, modifiable par le créateur) ----------
+
+groupsRouter.get("/:id/photo", async (req, res) => {
+  const groupId = idParam(req.params.id);
+  await requireMember(groupId, req.userId!);
+  const photo = await prisma.groupPhoto.findUnique({ where: { groupId } });
+  if (!photo) throw new HttpError(404, "NOT_FOUND", "Pas de photo.");
+  sendImage(res, photo);
+});
+
+groupsRouter.put("/:id/photo", async (req, res) => {
+  const groupId = idParam(req.params.id);
+  await requireOwner(groupId, req.userId!);
+  const image = parseImage(req.body);
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.groupPhoto.upsert({ where: { groupId }, create: { groupId, ...image }, update: image }),
+    prisma.group.update({ where: { id: groupId }, data: { photoUpdatedAt: now } }),
+  ]);
+  res.json({ photoUrl: groupPhotoUrl({ id: groupId, photoUpdatedAt: now }) });
+});
+
+groupsRouter.delete("/:id/photo", async (req, res) => {
+  const groupId = idParam(req.params.id);
+  await requireOwner(groupId, req.userId!);
+  await prisma.$transaction([
+    prisma.groupPhoto.deleteMany({ where: { groupId } }),
+    prisma.group.update({ where: { id: groupId }, data: { photoUpdatedAt: null } }),
+  ]);
+  res.status(204).end();
 });
 
 groupsRouter.post("/:id/invite-code", async (req, res) => {

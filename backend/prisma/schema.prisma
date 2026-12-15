@@ -10,6 +10,8 @@ datasource db {
 model User {
   id                  String    @id @default(uuid())
   email               String    @unique
+  /// Pseudo public, unique, en minuscules (3–20 caractères : a-z, 0-9, _).
+  username            String    @unique @db.VarChar(20)
   name                String
   passwordHash        String
   /// Date du dernier changement de mot de passe (information / audit).
@@ -21,8 +23,12 @@ model User {
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   bio                 String?   @db.VarChar(160)
+  /// Date de la photo de profil actuelle (null = pas de photo) ; sert aussi de version dans l'URL.
+  avatarUpdatedAt     DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
+
+  avatar              UserAvatar?
 
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
@@ -85,6 +91,23 @@ model PasswordHistory {
   @@index([userId])
 }
 
+/// Photos stockées à part pour ne jamais être chargées avec les lignes User / Group.
+model UserAvatar {
+  userId   String @id
+  mimeType String
+  data     Bytes
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GroupPhoto {
+  groupId  String @id
+  mimeType String
+  data     Bytes
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
+
 // ---------------------------------------------------------------------------
 // Catalogue : copie locale minimale des titres TMDB référencés par l'app
 // ---------------------------------------------------------------------------
@@ -127,8 +150,11 @@ model Group {
   name       String   @db.VarChar(50)
   /// Code d'invitation aléatoire, régénérable par le propriétaire.
   inviteCode String   @unique
+  /// Date de la photo du groupe actuelle (null = pas de photo) ; sert aussi de version dans l'URL.
+  photoUpdatedAt DateTime?
   createdAt  DateTime @default(now())
 
+  photo         GroupPhoto?
   members       GroupMember[]
   proposals     Proposal[]
   notifications Notification[]

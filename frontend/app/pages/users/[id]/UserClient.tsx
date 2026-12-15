@@ -55,6 +55,7 @@ function UserContent({ id }: { id: string }) {
         <Avatar user={data.user} size={80} />
         <div className="min-w-0">
           <p className="truncate text-xl font-bold">{data.user.name}</p>
+          <p className="truncate text-sm text-[#A1A1AA]">@{data.user.username}</p>
           {data.user.bio && <p className="mt-1 text-sm text-[#C4C4CC]">{data.user.bio}</p>}
         </div>
       </div>

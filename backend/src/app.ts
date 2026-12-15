@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { env } from "./config.js";
 import { csrfGuard, rateLimiters } from "./middleware/security.js";
 import { errorHandler, notFound } from "./middleware/error.js";
+import { IMAGE_BODY_LIMIT } from "./lib/images.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { catalogRouter } from "./routes/catalog.routes.js";
 import { groupsRouter } from "./routes/groups.routes.js";
@@ -27,7 +28,12 @@ export function createApp() {
     }),
   );
   app.use(rateLimiters.global);
-  app.use(express.json({ limit: "10kb" }));
+  // Corps JSON limité à 10 Ko, sauf pour l'envoi d'une photo (profil ou groupe).
+  const smallJson = express.json({ limit: "10kb" });
+  const imageJson = express.json({ limit: IMAGE_BODY_LIMIT });
+  const isImageUpload = (method: string, path: string) =>
+    method === "PUT" && (path === "/me/avatar" || /^\/groups\/[^/]+\/photo$/.test(path));
+  app.use((req, res, next) => (isImageUpload(req.method, req.path) ? imageJson : smallJson)(req, res, next));
   app.use(cookieParser());
   app.use(csrfGuard);
 

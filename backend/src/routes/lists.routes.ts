@@ -40,7 +40,7 @@ type ListSummaryRow = {
   name: string;
   isPublic: boolean;
   createdAt: Date;
-  owner: { id: string; name: string };
+  owner: Parameters<typeof userDto>[0];
   items: { media: Parameters<typeof mediaDto>[0] }[];
   _count: { items: number; followers: number };
 };

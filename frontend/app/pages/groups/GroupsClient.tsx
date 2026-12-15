@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { FormAlert } from "@/components/AuthShell";
-import { AvatarStack } from "@/components/Avatar";
+import { GroupAvatar } from "@/components/Avatar";
 import Button from "@/components/Button";
 import { ChevronRightIcon, PlusIcon, UsersIcon } from "@/components/Icons";
 import Input from "@/components/Input";
@@ -47,7 +47,7 @@ export default function GroupsClient({ initialSheet }: { initialSheet: SheetKind
         {data?.groups.map((g) => (
           <li key={g.id}>
             <Link href={`/pages/groups/${g.id}`} className="flex items-center gap-4 rounded-2xl bg-[#14141C] p-4 hover:bg-[#1E1E28]">
-              <AvatarStack users={g.members} max={3} size={32} extra={g.memberCount - g.members.length} />
+              <GroupAvatar group={g} max={3} size={32} extra={g.memberCount - g.members.length} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{g.name}</p>
                 <p className="text-xs text-[#A1A1AA]">

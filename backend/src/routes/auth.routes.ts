@@ -2,6 +2,7 @@ import { Router, type CookieOptions, type Request, type Response } from "express
 import { z } from "zod";
 import { authConfig, isProd } from "../config.js";
 import { PASSWORD_MAX_LENGTH } from "../lib/passwordPolicy.js";
+import { usernameSchema } from "../lib/username.js";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimiters } from "../middleware/security.js";
 import * as auth from "../services/auth.service.js";
@@ -17,6 +18,7 @@ const token = z.string().min(20).max(200);
 const registerSchema = z
   .object({
     name: z.string().trim().min(2, "Nom trop court.").max(60, "Nom trop long."),
+    username: usernameSchema,
     email,
     password,
     confirmPassword: z.string(),

@@ -23,6 +23,7 @@ function cookieValue(res: request.Response, name: string): string | undefined {
 async function registerUser(email = "emma@example.com", password = STRONG) {
   return post("/auth/register", {
     name: "Emma Dupont",
+    username: email.split("@")[0]!.toLowerCase().replace(/[^a-z0-9_]/g, "_"),
     email,
     password,
     confirmPassword: password,
@@ -92,6 +93,7 @@ describe("inscription", () => {
   it("refuse si les mots de passe ne correspondent pas ou CGU non acceptées", async () => {
     const res = await post("/auth/register", {
       name: "Emma",
+      username: "emma",
       email: "emma@example.com",
       password: STRONG,
       confirmPassword: STRONG + "x",
@@ -102,6 +104,7 @@ describe("inscription", () => {
 
     const noTerms = await post("/auth/register", {
       name: "Emma",
+      username: "emma",
       email: "emma@example.com",
       password: STRONG,
       confirmPassword: STRONG,

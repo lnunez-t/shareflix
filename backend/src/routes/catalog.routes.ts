@@ -90,7 +90,7 @@ catalogRouter.get("/:type/:id", async (req, res) => {
   ]);
 
   // « Recommandé par » : membres de mes groupes qui l'ont proposé ou bien noté (≥ 7/10).
-  const recommenders = new Map<string, { id: string; name: string }>();
+  const recommenders = new Map<string, Parameters<typeof userDto>[0]>();
   for (const p of proposals) if (p.proposedBy.id !== userId) recommenders.set(p.proposedBy.id, p.proposedBy);
   for (const r of reviews) if (r.rating >= 7 && r.user.id !== userId) recommenders.set(r.user.id, r.user);
 

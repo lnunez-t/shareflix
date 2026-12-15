@@ -1,9 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
+import { RedirectIfAuthenticated } from "@/components/AuthProvider";
 import Button from "@/components/Button";
 
 export default function HomePage() {
   return (
+    <RedirectIfAuthenticated>
     <main className="min-h-screen bg-[#08080D] text-white flex flex-col items-center justify-center px-8">
       {/* Logo + stars section */}
       <div className="relative flex items-center justify-center mb-8">
@@ -50,5 +52,6 @@ export default function HomePage() {
         </Link>
       </div>
     </main>
+    </RedirectIfAuthenticated>
   );
 }

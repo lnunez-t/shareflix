@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
-import { AvatarStack } from "@/components/Avatar";
+import { AvatarStack, GroupAvatar } from "@/components/Avatar";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import { BellIcon, ChevronRightIcon, PlusIcon, SearchIcon, UsersIcon } from "@/components/Icons";
 import { MediaRow } from "@/components/MovieCard";
@@ -89,7 +89,7 @@ function HomeContent() {
                     href={`/pages/groups/${g.id}`}
                     className="flex w-32 flex-shrink-0 flex-col items-center gap-2 rounded-2xl bg-[#14141C] p-3 text-center hover:bg-[#1E1E28]"
                   >
-                    <AvatarStack users={g.members} max={3} size={30} />
+                    <GroupAvatar group={g} max={3} size={30} />
                     <p className="w-full truncate text-sm font-semibold">{g.name}</p>
                     <p className="text-xs text-[#A1A1AA]">{g.memberCount} membre{g.memberCount > 1 ? "s" : ""}</p>
                   </Link>

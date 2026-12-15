@@ -4,9 +4,16 @@ export type User = {
   id: string;
   email: string;
   name: string;
+  username: string;
+  avatarUrl: string | null;
   passwordExpiresAt: string;
   createdAt: string;
 };
+
+/** URL absolue d'une image servie par l'API (photo de profil ou de groupe). */
+export function imageSrc(path: string | null | undefined) {
+  return path ? `${API_URL}${path}` : null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -78,7 +85,7 @@ const post = <T>(path: string, body: unknown) =>
   rawFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const authApi = {
-  register: (data: { name: string; email: string; password: string; confirmPassword: string; acceptTerms: boolean }) =>
+  register: (data: { name: string; username: string; email: string; password: string; confirmPassword: string; acceptTerms: boolean }) =>
     post<{ user: User }>("/auth/register", data),
   login: (data: { email: string; password: string }) => post<{ user: User }>("/auth/login", data),
   logout: () => post<void>("/auth/logout", {}),
@@ -95,7 +102,7 @@ export const authApi = {
 // ---------------------------------------------------------------------------
 
 export type MediaType = "movie" | "tv";
-export type PublicUser = { id: string; name: string };
+export type PublicUser = { id: string; name: string; username: string; avatarUrl: string | null };
 
 export type MediaSummary = {
   mediaType: MediaType;
@@ -138,6 +145,7 @@ export type Genre = { id: number; name: string; types: MediaType[] };
 export type GroupSummary = {
   id: string;
   name: string;
+  photoUrl: string | null;
   role: "OWNER" | "MEMBER";
   memberCount: number;
   members: PublicUser[];
@@ -147,6 +155,7 @@ export type GroupSummary = {
 export type GroupDetails = {
   id: string;
   name: string;
+  photoUrl: string | null;
   role: "OWNER" | "MEMBER";
   inviteCode: string;
   createdAt: string;
@@ -198,7 +207,16 @@ export type Notification = {
 
 export type Stats = { lists: number; moviesWatched: number; showsWatched: number; reviews: number };
 export type Activity = { watchedAt: string; media: MediaSummary };
-export type Profile = { id: string; name: string; email: string; bio: string | null; createdAt: string; passwordExpiresAt: string };
+export type Profile = {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  createdAt: string;
+  passwordExpiresAt: string;
+};
 
 // ---------------------------------------------------------------------------
 // Appels API
@@ -248,6 +266,8 @@ export const api = {
     setStatus: (id: string, proposalId: string, status: "TO_WATCH" | "WATCHED") =>
       send<{ proposal: Proposal }>("PATCH", `/groups/${id}/proposals/${proposalId}`, { status }),
     deleteProposal: (id: string, proposalId: string) => send<void>("DELETE", `/groups/${id}/proposals/${proposalId}`),
+    uploadPhoto: (id: string, image: string) => send<{ photoUrl: string }>("PUT", `/groups/${id}/photo`, { image }),
+    deletePhoto: (id: string) => send<void>("DELETE", `/groups/${id}/photo`),
   },
 
   lists: {
@@ -265,7 +285,10 @@ export const api = {
   },
 
   me: {
-    updateProfile: (data: { name?: string; bio?: string }) => send<{ profile: Profile }>("PATCH", "/me/profile", data),
+    updateProfile: (data: { name?: string; username?: string; bio?: string }) =>
+      send<{ profile: Profile }>("PATCH", "/me/profile", data),
+    uploadAvatar: (image: string) => send<{ avatarUrl: string }>("PUT", "/me/avatar", { image }),
+    deleteAvatar: () => send<void>("DELETE", "/me/avatar"),
     markNotificationsRead: () => send<void>("POST", "/me/notifications/read"),
     changePassword: (data: { currentPassword: string; password: string; confirmPassword: string }) =>
       send<{ user: User }>("POST", "/auth/change-password", data),

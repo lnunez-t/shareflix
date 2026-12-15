@@ -104,7 +104,7 @@ function PasswordForm({ profile }: { profile: Profile }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const ctx = { email: profile.email, name: profile.name };
+  const ctx = { email: profile.email, name: profile.name, username: profile.username };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

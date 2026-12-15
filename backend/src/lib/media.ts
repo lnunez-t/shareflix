@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Media } from "../generated/prisma/client.js";
+import { avatarUrl } from "./images.js";
 import { prisma } from "./prisma.js";
 import * as tmdb from "./tmdb.js";
 
@@ -47,8 +48,8 @@ export function mediaDto(m: Media): MediaDto {
 }
 
 /** Infos publiques d'un utilisateur visibles par les autres (jamais l'e-mail). */
-export function userDto(u: { id: string; name: string }) {
-  return { id: u.id, name: u.name };
+export function userDto(u: { id: string; name: string; username: string; avatarUpdatedAt: Date | null }) {
+  return { id: u.id, name: u.name, username: u.username, avatarUrl: avatarUrl(u) };
 }
 
-export const publicUserSelect = { id: true, name: true } as const;
+export const publicUserSelect = { id: true, name: true, username: true, avatarUpdatedAt: true } as const;

@@ -1,4 +1,9 @@
-import type { PublicUser } from "@/lib/api";
+"use client";
+
+import { useState } from "react";
+import { imageSrc, type GroupSummary, type PublicUser } from "@/lib/api";
+
+type AvatarUser = Pick<PublicUser, "id" | "name"> & { avatarUrl?: string | null };
 
 const GRADIENTS = [
   "from-[#FF3B6B] to-[#8B2CFF]",
@@ -24,7 +29,35 @@ export function initials(name: string) {
     .join("");
 }
 
-export default function Avatar({ user, size = 36, ring = false }: { user: PublicUser; size?: number; ring?: boolean }) {
+/** Photo servie par l'API ; si elle ne charge pas (session expirée, photo supprimée), on retombe sur le repli. */
+function Photo({ src, alt, size, className, fallback }: { src: string; alt: string; size: number; className: string; fallback: React.ReactNode }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) return <>{fallback}</>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- image authentifiée servie par l'API, pas d'optimisation Next
+    <img
+      src={src}
+      alt={alt}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      onError={() => setFailed(src)}
+      className={`flex-shrink-0 object-cover ${className}`}
+    />
+  );
+}
+
+export default function Avatar({ user, size = 36, ring = false }: { user: AvatarUser; size?: number; ring?: boolean }) {
+  const initialsAvatar = <InitialsAvatar user={user} size={size} ring={ring} />;
+  const src = imageSrc(user.avatarUrl);
+  if (!src) return initialsAvatar;
+  return (
+    <Photo src={src} alt={user.name} size={size} fallback={initialsAvatar}
+      className={`rounded-full bg-[#1E1E28] ${ring ? "ring-2 ring-[#14141C]" : ""}`} />
+  );
+}
+
+function InitialsAvatar({ user, size, ring }: { user: AvatarUser; size: number; ring: boolean }) {
   return (
     <span
       title={user.name}
@@ -38,7 +71,7 @@ export default function Avatar({ user, size = 36, ring = false }: { user: Public
   );
 }
 
-export function AvatarStack({ users, max = 3, size = 24, extra = 0 }: { users: PublicUser[]; max?: number; size?: number; extra?: number }) {
+export function AvatarStack({ users, max = 3, size = 24, extra = 0 }: { users: AvatarUser[]; max?: number; size?: number; extra?: number }) {
   const shown = users.slice(0, max);
   const more = users.length - shown.length + extra;
   return (
@@ -56,4 +89,23 @@ export function AvatarStack({ users, max = 3, size = 24, extra = 0 }: { users: P
       )}
     </div>
   );
+}
+
+/** Photo du groupe, ou à défaut les avatars de ses premiers membres. */
+export function GroupAvatar({
+  group,
+  size = 32,
+  max = 3,
+  extra = 0,
+}: {
+  group: Pick<GroupSummary, "name" | "photoUrl"> & { members: AvatarUser[] };
+  size?: number;
+  max?: number;
+  extra?: number;
+}) {
+  const stack = <AvatarStack users={group.members} max={max} size={size} extra={extra} />;
+  const src = imageSrc(group.photoUrl);
+  if (!src) return stack;
+  const photoSize = Math.round(size * 1.6);
+  return <Photo src={src} alt={group.name} size={photoSize} fallback={stack} className="rounded-2xl bg-[#1E1E28]" />;
 }

@@ -21,6 +21,7 @@ const COMMON_PASSWORDS = new Set([
 export type PasswordContext = {
   email?: string;
   name?: string;
+  username?: string;
 };
 
 export type PasswordRule = {
@@ -37,6 +38,9 @@ function personalTokens(ctx: PasswordContext): string[] {
   }
   if (ctx.name) {
     tokens.push(...ctx.name.split(/\s+/));
+  }
+  if (ctx.username) {
+    tokens.push(...ctx.username.split(/[^a-zA-Z0-9]+/));
   }
   return tokens.map((t) => t.toLowerCase()).filter((t) => t.length >= 3);
 }
@@ -77,7 +81,7 @@ export const PASSWORD_RULES: PasswordRule[] = [
   },
   {
     id: "notPersonal",
-    label: "Ne contient ni ton nom ni ton e-mail",
+    label: "Ne contient ni ton nom, ni ton pseudo, ni ton e-mail",
     test: (p, ctx) => {
       const lower = p.toLowerCase();
       return p.length > 0 && !personalTokens(ctx).some((t) => lower.includes(t));

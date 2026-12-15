@@ -60,7 +60,7 @@ async function newUser(name: string, email: string) {
   const res = await agent
     .post("/auth/register")
     .set("Origin", ORIGIN)
-    .send({ name, email, password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
+    .send({ name, username: email.split("@")[0]!.padEnd(3, "_"), email, password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
   expect(res.status).toBe(201);
   return { agent, id: res.body.user.id as string };
 }
@@ -252,7 +252,7 @@ describe("avis, vus et profils", () => {
     const res = await emma.agent.get("/catalog/movie/7");
     expect(res.body.social.reviews).toHaveLength(1); // pas l'avis de l'inconnu
     expect(res.body.social.reviewStats).toEqual({ count: 2, average: 5.5 });
-    expect(res.body.social.recommendedBy).toEqual([{ id: ines.id, name: "Inès Leroy" }]);
+    expect(res.body.social.recommendedBy).toEqual([{ id: ines.id, name: "Inès Leroy", username: "ines", avatarUrl: null }]);
 
     await send(emma.agent, "put", "/catalog/movie/7/watched", { watched: true });
     await send(emma.agent, "put", "/catalog/tv/8/watched", { watched: true });
@@ -301,5 +301,138 @@ describe("CSRF", () => {
     const form = await emma.agent.delete(`/lists/${body.list.id}`).set("Origin", ORIGIN).type("form").send("x=1");
     expect(form.status).toBe(415);
     expect((await emma.agent.delete(`/lists/${body.list.id}`).set("Origin", ORIGIN)).status).toBe(204);
+  });
+});
+
+// ---------- Pseudo et photos ----------
+
+// Plus petit PNG valide (1×1 transparent).
+const PNG_1PX =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+describe("pseudo", () => {
+  it("est enregistré en minuscules à l'inscription et doit être unique", async () => {
+    const agent = request.agent(app);
+    const res = await agent
+      .post("/auth/register")
+      .set("Origin", ORIGIN)
+      .send({ name: "Emma Dupont", username: "@Emmaa_", email: "emma@example.com", password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
+    expect(res.status).toBe(201);
+    expect(res.body.user.username).toBe("emmaa_");
+
+    const dup = await request(app)
+      .post("/auth/register")
+      .set("Origin", ORIGIN)
+      .send({ name: "Autre Emma", username: "EMMAA_", email: "autre@example.com", password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error.code).toBe("USERNAME_TAKEN");
+  });
+
+  it("refuse un pseudo invalide", async () => {
+    const res = await request(app)
+      .post("/auth/register")
+      .set("Origin", ORIGIN)
+      .send({ name: "Emma Dupont", username: "em ma!", email: "emma@example.com", password: PASSWORD, confirmPassword: PASSWORD, acceptTerms: true });
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toHaveProperty("username");
+  });
+
+  it("se modifie depuis le profil, sans prendre celui d'un autre", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    await newUser("Chloé Martin", "chloe@example.com");
+
+    const ok = await send(emma.agent, "patch", "/me/profile", { username: "Emma_Films" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.profile.username).toBe("emma_films");
+
+    const same = await send(emma.agent, "patch", "/me/profile", { username: "emma_films" });
+    expect(same.status).toBe(200);
+
+    const taken = await send(emma.agent, "patch", "/me/profile", { username: "chloe" });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.code).toBe("USERNAME_TAKEN");
+  });
+});
+
+describe("photos de profil et de groupe", () => {
+  it("photo de profil : envoi, lecture par un membre d'un groupe commun, 404 pour les autres", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const chloe = await newUser("Chloé Martin", "chloe@example.com");
+    const stranger = await newUser("Intrus Nul", "intrus@example.com");
+
+    const up = await send(emma.agent, "put", "/me/avatar", { image: PNG_1PX });
+    expect(up.status).toBe(200);
+    expect(up.body.avatarUrl).toMatch(new RegExp(`^/users/${emma.id}/avatar\\?v=\\d+$`));
+
+    const me = await emma.agent.get("/auth/me");
+    expect(me.body.user.avatarUrl).toBe(up.body.avatarUrl);
+
+    const own = await emma.agent.get(`/users/${emma.id}/avatar`);
+    expect(own.status).toBe(200);
+    expect(own.headers["content-type"]).toBe("image/png");
+    expect(own.headers["x-content-type-options"]).toBe("nosniff");
+
+    expect((await stranger.agent.get(`/users/${emma.id}/avatar`)).status).toBe(404);
+
+    const { body } = await send(emma.agent, "post", "/groups", { name: "Soirée" });
+    const group = await emma.agent.get(`/groups/${body.group.id}`);
+    await send(chloe.agent, "post", "/groups/join", { code: group.body.group.inviteCode });
+    expect((await chloe.agent.get(`/users/${emma.id}/avatar`)).status).toBe(200);
+
+    const members = await chloe.agent.get(`/groups/${body.group.id}`);
+    expect(members.body.group.members.find((m: { id: string }) => m.id === emma.id).avatarUrl).toBe(up.body.avatarUrl);
+
+    expect((await send(emma.agent, "delete", "/me/avatar")).status).toBe(204);
+    expect((await emma.agent.get(`/users/${emma.id}/avatar`)).status).toBe(404);
+  });
+
+  it("refuse un contenu qui n'est pas une image ou dont le type ne correspond pas", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const html = Buffer.from("<script>alert(1)</script>").toString("base64");
+    const fake = await send(emma.agent, "put", "/me/avatar", { image: `data:image/png;base64,${html}` });
+    expect(fake.status).toBe(400);
+    expect(fake.body.error.code).toBe("INVALID_IMAGE");
+
+    const mismatch = await send(emma.agent, "put", "/me/avatar", { image: PNG_1PX.replace("image/png", "image/jpeg") });
+    expect(mismatch.status).toBe(400);
+
+    const svg = await send(emma.agent, "put", "/me/avatar", { image: "data:image/svg+xml;base64,PHN2Zz4=" });
+    expect(svg.status).toBe(400);
+  });
+
+  it("refuse une image trop lourde", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const big = Buffer.alloc(600 * 1024, 0);
+    big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const res = await send(emma.agent, "put", "/me/avatar", { image: `data:image/png;base64,${big.toString("base64")}` });
+    expect(res.status).toBe(413);
+  });
+
+  it("photo de groupe : modifiable par le créateur seulement, visible par les membres seulement", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const chloe = await newUser("Chloé Martin", "chloe@example.com");
+    const stranger = await newUser("Intrus Nul", "intrus@example.com");
+    const { body } = await send(emma.agent, "post", "/groups", { name: "Soirée" });
+    const id = body.group.id as string;
+    const group = await emma.agent.get(`/groups/${id}`);
+    await send(chloe.agent, "post", "/groups/join", { code: group.body.group.inviteCode });
+
+    expect((await send(chloe.agent, "put", `/groups/${id}/photo`, { image: PNG_1PX })).status).toBe(403);
+    const up = await send(emma.agent, "put", `/groups/${id}/photo`, { image: PNG_1PX });
+    expect(up.status).toBe(200);
+
+    const list = await chloe.agent.get("/groups");
+    expect(list.body.groups[0].photoUrl).toBe(up.body.photoUrl);
+    expect((await chloe.agent.get(`/groups/${id}/photo`)).status).toBe(200);
+    expect((await stranger.agent.get(`/groups/${id}/photo`)).status).toBe(404);
+
+    expect((await send(emma.agent, "delete", `/groups/${id}/photo`)).status).toBe(204);
+    expect((await chloe.agent.get(`/groups/${id}`)).body.group.photoUrl).toBeNull();
+  });
+
+  it("garde la limite de 10 Ko sur les autres routes", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const res = await send(emma.agent, "patch", "/me/profile", { bio: "x".repeat(20_000) });
+    expect(res.status).toBe(413);
   });
 });

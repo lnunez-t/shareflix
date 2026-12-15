@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/errors.js";
+import { avatarUrl, parseImage, sendImage } from "../lib/images.js";
 import { mediaDto, publicUserSelect, userDto } from "../lib/media.js";
 import { idParam } from "../lib/params.js";
 import { prisma } from "../lib/prisma.js";
+import { isUsernameConflict, usernameSchema, usernameTaken } from "../lib/username.js";
 import { requireAuth } from "../middleware/auth.js";
 import { listMyGroups, proposalDto, proposalInclude, sortByScore } from "./groups.routes.js";
 
@@ -54,28 +56,69 @@ meRouter.get("/home", async (req, res) => {
 
 // ---------- Profil ----------
 
+const profileSelect = {
+  id: true,
+  name: true,
+  username: true,
+  email: true,
+  bio: true,
+  avatarUpdatedAt: true,
+  createdAt: true,
+  passwordExpiresAt: true,
+} as const;
+
+function profileDto({ avatarUpdatedAt, ...u }: { id: string; avatarUpdatedAt: Date | null } & Record<string, unknown>) {
+  return { ...u, avatarUrl: avatarUrl({ id: u.id, avatarUpdatedAt }) };
+}
+
 meRouter.get("/profile", async (req, res) => {
   const userId = req.userId!;
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { id: true, name: true, email: true, bio: true, createdAt: true, passwordExpiresAt: true },
-  });
-  res.json({ profile: user, stats: await stats(userId), recent: await recentActivity(userId) });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: profileSelect });
+  res.json({ profile: profileDto(user), stats: await stats(userId), recent: await recentActivity(userId) });
 });
 
 meRouter.patch("/profile", async (req, res) => {
   const body = z
     .object({
       name: z.string().trim().min(2, "Nom trop court.").max(60, "Nom trop long.").optional(),
+      username: usernameSchema.optional(),
       bio: z.string().trim().max(160, "160 caractères maximum.").optional().transform((b) => (b === "" ? null : b)),
     })
     .parse(req.body);
-  const user = await prisma.user.update({
-    where: { id: req.userId! },
-    data: body,
-    select: { id: true, name: true, email: true, bio: true, createdAt: true, passwordExpiresAt: true },
-  });
-  res.json({ profile: user });
+  const userId = req.userId!;
+  if (body.username) {
+    const owner = await prisma.user.findUnique({ where: { username: body.username }, select: { id: true } });
+    if (owner && owner.id !== userId) throw usernameTaken();
+  }
+  try {
+    const user = await prisma.user.update({ where: { id: userId }, data: body, select: profileSelect });
+    res.json({ profile: profileDto(user) });
+  } catch (err) {
+    if (isUsernameConflict(err)) throw usernameTaken();
+    throw err;
+  }
+});
+
+// ---------- Photo de profil ----------
+
+meRouter.put("/avatar", async (req, res) => {
+  const userId = req.userId!;
+  const image = parseImage(req.body);
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.userAvatar.upsert({ where: { userId }, create: { userId, ...image }, update: image }),
+    prisma.user.update({ where: { id: userId }, data: { avatarUpdatedAt: now } }),
+  ]);
+  res.json({ avatarUrl: avatarUrl({ id: userId, avatarUpdatedAt: now }) });
+});
+
+meRouter.delete("/avatar", async (req, res) => {
+  const userId = req.userId!;
+  await prisma.$transaction([
+    prisma.userAvatar.deleteMany({ where: { userId } }),
+    prisma.user.update({ where: { id: userId }, data: { avatarUpdatedAt: null } }),
+  ]);
+  res.status(204).end();
 });
 
 // ---------- Notifications ----------
@@ -112,15 +155,26 @@ meRouter.post("/notifications/read", async (req, res) => {
 
 // ---------- Profil d'un autre membre (uniquement si on partage un groupe) ----------
 
+async function requireVisibleUser(targetId: string, userId: string) {
+  if (targetId === userId) return;
+  const shared = await prisma.group.count({
+    where: { AND: [{ members: { some: { userId } } }, { members: { some: { userId: targetId } } }] },
+  });
+  if (!shared) throw new HttpError(404, "NOT_FOUND", "Utilisateur introuvable.");
+}
+
+usersRouter.get("/:id/avatar", async (req, res) => {
+  const targetId = idParam(req.params.id);
+  await requireVisibleUser(targetId, req.userId!);
+  const avatar = await prisma.userAvatar.findUnique({ where: { userId: targetId } });
+  if (!avatar) throw new HttpError(404, "NOT_FOUND", "Pas de photo.");
+  sendImage(res, avatar);
+});
+
 usersRouter.get("/:id", async (req, res) => {
   const targetId = idParam(req.params.id);
   const userId = req.userId!;
-  if (targetId !== userId) {
-    const shared = await prisma.group.count({
-      where: { AND: [{ members: { some: { userId } } }, { members: { some: { userId: targetId } } }] },
-    });
-    if (!shared) throw new HttpError(404, "NOT_FOUND", "Utilisateur introuvable.");
-  }
+  await requireVisibleUser(targetId, userId);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: targetId }, select: { ...publicUserSelect, bio: true } });
   const lists = await prisma.list.findMany({
     where: { ownerId: targetId, ...(targetId === userId ? {} : { isPublic: true }) },
