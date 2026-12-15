@@ -207,19 +207,24 @@ groupsRouter.post("/:id/invite-code", async (req, res) => {
   res.json({ inviteCode: group.inviteCode });
 });
 
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Retire un membre : la propriété passe au plus ancien membre restant, un groupe vide disparaît. */
+export async function leaveGroup(tx: Tx, groupId: string, userId: string, role: "OWNER" | "MEMBER") {
+  await tx.groupMember.delete({ where: { groupId_userId: { groupId, userId } } });
+  const next = await tx.groupMember.findFirst({ where: { groupId }, orderBy: { joinedAt: "asc" } });
+  if (!next) {
+    await tx.group.delete({ where: { id: groupId } }); // dernier membre : le groupe disparaît
+  } else if (role === "OWNER") {
+    await tx.groupMember.update({ where: { groupId_userId: { groupId, userId: next.userId } }, data: { role: "OWNER" } });
+  }
+}
+
 groupsRouter.post("/:id/leave", async (req, res) => {
   const groupId = idParam(req.params.id);
   const userId = req.userId!;
   const me = await requireMember(groupId, userId);
-  await prisma.$transaction(async (tx) => {
-    await tx.groupMember.delete({ where: { groupId_userId: { groupId, userId } } });
-    const next = await tx.groupMember.findFirst({ where: { groupId }, orderBy: { joinedAt: "asc" } });
-    if (!next) {
-      await tx.group.delete({ where: { id: groupId } }); // dernier membre : le groupe disparaît
-    } else if (me.role === "OWNER") {
-      await tx.groupMember.update({ where: { groupId_userId: { groupId, userId: next.userId } }, data: { role: "OWNER" } });
-    }
-  });
+  await prisma.$transaction((tx) => leaveGroup(tx, groupId, userId, me.role));
   res.status(204).end();
 });
 

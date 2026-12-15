@@ -436,3 +436,49 @@ describe("photos de profil et de groupe", () => {
     expect(res.status).toBe(413);
   });
 });
+
+describe("mes données (RGPD)", () => {
+  it("export : toutes mes données, sans secret", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    await send(emma.agent, "put", "/me/avatar", { image: PNG_1PX });
+    await send(emma.agent, "post", "/groups", { name: "Soirée" });
+    await send(emma.agent, "post", "/lists", { name: "À voir" });
+
+    const res = await emma.agent.get("/me/export");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toMatch(/attachment; filename="shareflix-export-\d{4}-\d{2}-\d{2}\.json"/);
+    expect(res.body).toMatchObject({ email: "emma@example.com", username: "emma", format: "shareflix-export/1" });
+    expect(res.body.memberships[0]).toMatchObject({ role: "OWNER", group: { name: "Soirée" } });
+    expect(res.body.lists[0].name).toBe("À voir");
+    expect(res.body.avatar).toMatch(/^data:image\/png;base64,/);
+    expect(res.body.activeSessions).toHaveLength(1);
+    const raw = JSON.stringify(res.body);
+    expect(raw).not.toMatch(/passwordHash|tokenHash|argon2/);
+  });
+
+  it("suppression : mot de passe exigé, groupes transmis ou supprimés, session coupée", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const chloe = await newUser("Chloé Martin", "chloe@example.com");
+    const shared = (await send(emma.agent, "post", "/groups", { name: "Partagé" })).body.group.id as string;
+    const alone = (await send(emma.agent, "post", "/groups", { name: "Solo" })).body.group.id as string;
+    const code = (await emma.agent.get(`/groups/${shared}`)).body.group.inviteCode;
+    await send(chloe.agent, "post", "/groups/join", { code });
+
+    const wrong = await send(emma.agent, "delete", "/me", { password: "pas le bon" });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.code).toBe("WRONG_PASSWORD");
+
+    const ok = await send(emma.agent, "delete", "/me", { password: PASSWORD });
+    expect(ok.status).toBe(204);
+
+    expect(await prisma.user.findUnique({ where: { email: "emma@example.com" } })).toBeNull();
+    expect(await prisma.group.findUnique({ where: { id: alone } })).toBeNull();
+    const group = await chloe.agent.get(`/groups/${shared}`);
+    expect(group.body.group.role).toBe("OWNER");
+    expect(group.body.group.members).toHaveLength(1);
+
+    expect((await emma.agent.get("/me/profile")).status).toBe(401);
+    const login = await request(app).post("/auth/login").set("Origin", ORIGIN).send({ email: "emma@example.com", password: PASSWORD });
+    expect(login.status).toBe(401);
+  });
+});

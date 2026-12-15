@@ -69,7 +69,7 @@ const sessionHintCookie: CookieOptions = {
   domain: env.COOKIE_DOMAIN,
 };
 
-function clearSessionCookies(res: Response) {
+export function clearSessionCookies(res: Response) {
   res.clearCookie(authConfig.cookies.access, { ...baseCookie, path: "/" });
   res.clearCookie(authConfig.cookies.refresh, { ...baseCookie, path: "/auth" });
   res.clearCookie(authConfig.cookies.session, sessionHintCookie);

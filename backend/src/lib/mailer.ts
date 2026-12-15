@@ -67,3 +67,17 @@ export async function sendPasswordChangedEmail(to: string, name: string) {
     <p>Si ce n'était pas toi, réinitialise-le immédiatement depuis la page « Mot de passe oublié ».</p>`;
   await send(to, "Ton mot de passe ShareFlix a été modifié", text, html);
 }
+
+export async function sendAccountDeletedEmail(to: string, name: string) {
+  const text = [
+    `Bonjour ${name},`,
+    "",
+    "Ton compte ShareFlix et toutes les données qui y étaient rattachées viennent d'être supprimés.",
+    "Si ce n'était pas toi, réponds à cet e-mail au plus vite.",
+  ].join("\n");
+  const html = `
+    <p>Bonjour ${escapeHtml(name)},</p>
+    <p>Ton compte ShareFlix et toutes les données qui y étaient rattachées viennent d'être supprimés.</p>
+    <p>Si ce n'était pas toi, réponds à cet e-mail au plus vite.</p>`;
+  await send(to, "Ton compte ShareFlix a été supprimé", text, html);
+}

@@ -7,6 +7,9 @@ import { idParam } from "../lib/params.js";
 import { prisma } from "../lib/prisma.js";
 import { isUsernameConflict, usernameSchema, usernameTaken } from "../lib/username.js";
 import { requireAuth } from "../middleware/auth.js";
+import { rateLimiters } from "../middleware/security.js";
+import * as account from "../services/account.service.js";
+import { clearSessionCookies } from "./auth.routes.js";
 import { listMyGroups, proposalDto, proposalInclude, sortByScore } from "./groups.routes.js";
 
 export const meRouter = Router();
@@ -118,6 +121,22 @@ meRouter.delete("/avatar", async (req, res) => {
     prisma.userAvatar.deleteMany({ where: { userId } }),
     prisma.user.update({ where: { id: userId }, data: { avatarUpdatedAt: null } }),
   ]);
+  res.status(204).end();
+});
+
+// ---------- Mes données (RGPD) ----------
+
+meRouter.get("/export", async (req, res) => {
+  const data = await account.exportData(req.userId!);
+  const day = new Date().toISOString().slice(0, 10);
+  res.set("Content-Disposition", `attachment; filename="shareflix-export-${day}.json"`);
+  res.json(data);
+});
+
+meRouter.delete("/", rateLimiters.resetPassword, async (req, res) => {
+  const { password } = z.object({ password: z.string().min(1, "Mot de passe requis.").max(128) }).parse(req.body);
+  await account.deleteAccount(req.userId!, password);
+  clearSessionCookies(res);
   res.status(204).end();
 });
 

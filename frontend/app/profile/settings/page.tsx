@@ -6,13 +6,15 @@ import AppShell from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { FormAlert } from "@/components/AuthShell";
 import Button from "@/components/Button";
-import { LockIcon, LogoutIcon, UserIcon } from "@/components/Icons";
+import { LockIcon, LogoutIcon, TrashIcon, UserIcon } from "@/components/Icons";
 import Input from "@/components/Input";
 import MobileHeader from "@/components/MobileHeader";
+import Sheet from "@/components/Sheet";
 import PasswordStrength from "@/components/PasswordStrength";
 import { ErrorState, SectionHeader, Spinner } from "@/components/States";
 import { ApiError, api, type Profile } from "@/lib/api";
 import { checkPassword, PASSWORD_RULES } from "@/lib/passwordPolicy";
+import { clearSessionHint } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 
 export default function SettingsPage() {
@@ -36,6 +38,7 @@ function SettingsContent() {
       <MobileHeader back="/profile" title="Paramètres" />
       <ProfileForm profile={data.profile} />
       <PasswordForm profile={data.profile} />
+      <MyData />
       <button
         type="button"
         onClick={async () => {
@@ -155,5 +158,82 @@ function PasswordForm({ profile }: { profile: Profile }) {
         value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirmPassword} maxLength={128} />
       <Button type="submit" loading={loading}>Changer le mot de passe</Button>
     </form>
+  );
+}
+
+function MyData() {
+  const [exporting, setExporting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function download() {
+    setExporting(true);
+    setError(null);
+    try {
+      const data = await api.me.exportData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `shareflix-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Export impossible.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function remove(e: React.FormEvent) {
+    e.preventDefault();
+    setDeleting(true);
+    setError(null);
+    try {
+      await api.me.deleteAccount(password);
+      clearSessionHint();
+      // Navigation complète : repart d'un état vierge (sinon RequireAuth enverrait vers /login).
+      window.location.replace("/");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.fields.password ?? err.message : "Suppression impossible.");
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 border-t border-[#1E1E28] pt-6">
+      <SectionHeader title="Mes données" />
+      <p className="-mt-1 text-xs text-[#A1A1AA]">
+        Télécharge une copie de toutes tes données (profil, groupes, listes, votes, avis…) au format JSON.
+      </p>
+      {error && !confirmOpen && <FormAlert>{error}</FormAlert>}
+      <Button variant="secondary" onClick={download} loading={exporting}>Télécharger mes données</Button>
+      <button
+        type="button"
+        onClick={() => {
+          setError(null);
+          setPassword("");
+          setConfirmOpen(true);
+        }}
+        className="flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-[#FF3B6B] hover:bg-[#FF3B6B]/10"
+      >
+        <TrashIcon size={16} /> Supprimer mon compte
+      </button>
+
+      <Sheet open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Supprimer mon compte">
+        <form onSubmit={remove} className="flex flex-col gap-4" noValidate>
+          <p className="text-sm leading-relaxed text-[#C4C4CC]">
+            Ton compte, tes listes, tes votes, tes avis et ta photo seront <strong>définitivement</strong> supprimés.
+            Dans tes groupes, la gestion passe au membre suivant ; un groupe dont tu es le seul membre disparaît.
+          </p>
+          {error && <FormAlert>{error}</FormAlert>}
+          <Input label="Confirme avec ton mot de passe" icon={<LockIcon />} type="password" autoComplete="current-password"
+            value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} />
+          <Button type="submit" loading={deleting} disabled={!password}>Supprimer définitivement</Button>
+        </form>
+      </Sheet>
+    </section>
   );
 }

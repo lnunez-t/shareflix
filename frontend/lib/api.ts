@@ -289,6 +289,8 @@ export const api = {
       send<{ profile: Profile }>("PATCH", "/me/profile", data),
     uploadAvatar: (image: string) => send<{ avatarUrl: string }>("PUT", "/me/avatar", { image }),
     deleteAvatar: () => send<void>("DELETE", "/me/avatar"),
+    exportData: () => apiFetch<Record<string, unknown>>("/me/export"),
+    deleteAccount: (password: string) => send<void>("DELETE", "/me", { password }),
     markNotificationsRead: () => send<void>("POST", "/me/notifications/read"),
     changePassword: (data: { currentPassword: string; password: string; confirmPassword: string }) =>
       send<{ user: User }>("POST", "/auth/change-password", data),
