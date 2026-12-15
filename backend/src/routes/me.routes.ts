@@ -11,7 +11,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { rateLimiters } from "../middleware/security.js";
 import * as account from "../services/account.service.js";
 import { clearSessionCookies } from "./auth.routes.js";
-import { listMyGroups, proposalDto, proposalInclude, sortByScore } from "./groups.routes.js";
+import { byScore, listMyGroups, proposalDto, proposalInclude } from "./groups.routes.js";
 
 export const meRouter = Router();
 export const usersRouter = Router();
@@ -47,14 +47,12 @@ meRouter.get("/home", async (req, res) => {
     prisma.proposal.findMany({
       where: { status: "TO_WATCH", group: { members: { some: { userId } } } },
       include: { ...proposalInclude, group: { select: { id: true, name: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      orderBy: byScore,
+      take: 10,
     }),
     prisma.notification.count({ where: { userId, read: false } }),
   ]);
-  const toWatch = sortByScore(
-    proposals.map((p) => ({ ...proposalDto(p, userId), group: p.group })),
-  ).slice(0, 10);
+  const toWatch = proposals.map((p) => ({ ...proposalDto(p, userId), group: p.group }));
   res.json({ groups, toWatch, unreadNotifications: unread });
 });
 

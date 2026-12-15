@@ -565,3 +565,55 @@ describe("notifications : suivi de liste, pagination, temps réel", () => {
     expect((await request(app).get("/me/events")).status).toBe(401);
   });
 });
+
+describe("propositions : score stocké et pagination", () => {
+  it("le score suit les votes (ajout, changement, retrait)", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const chloe = await newUser("Chloé Martin", "chloe@example.com");
+    const groupId = (await send(emma.agent, "post", "/groups", { name: "Groupe" })).body.group.id;
+    await send(chloe.agent, "post", "/groups/join", { code: (await emma.agent.get(`/groups/${groupId}`)).body.group.inviteCode });
+    const p = (await send(emma.agent, "post", `/groups/${groupId}/proposals`, { mediaType: "movie", tmdbId: 1 })).body.proposal;
+    expect(p.score).toBe(1);
+
+    const vote = (value: number) => send(chloe.agent, "put", `/groups/${groupId}/proposals/${p.id}/vote`, { value });
+    expect((await vote(1)).body.proposal.score).toBe(2);
+    expect((await vote(-1)).body.proposal.score).toBe(0);
+    expect((await vote(-1)).body.proposal.score).toBe(0); // même vote : pas de double comptage
+    expect((await vote(0)).body.proposal.score).toBe(1);
+    expect((await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } })).score).toBe(1);
+  });
+
+  it("pagine par 30, triées par score puis ancienneté", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const groupId = (await send(emma.agent, "post", "/groups", { name: "Groupe" })).body.group.id as string;
+    const me = await prisma.user.findUniqueOrThrow({ where: { email: "emma@example.com" } });
+    const medias = await Promise.all(
+      Array.from({ length: 70 }, (_, i) =>
+        prisma.media.create({ data: { mediaType: "movie", tmdbId: 1000 + i, title: `Film ${i}`, genres: [] } }),
+      ),
+    );
+    await prisma.proposal.createMany({
+      data: medias.map((m, i) => ({
+        groupId,
+        mediaId: m.id,
+        proposedById: me.id,
+        score: i % 7,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+      })),
+    });
+
+    const all: { score: number; createdAt: string }[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const res: request.Response = await emma.agent.get(`/groups/${groupId}/proposals?tab=toWatch&offset=${offset}`);
+      expect(res.body.proposals.length).toBeLessThanOrEqual(30);
+      all.push(...res.body.proposals);
+      offset = res.body.nextOffset;
+    }
+    expect(all).toHaveLength(70);
+    for (let i = 1; i < all.length; i++) {
+      const [a, b] = [all[i - 1]!, all[i]!];
+      expect(a.score > b.score || (a.score === b.score && a.createdAt <= b.createdAt)).toBe(true);
+    }
+  });
+});

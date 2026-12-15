@@ -182,6 +182,8 @@ export type Proposal = {
   watchedAt: string | null;
 };
 
+export type ProposalsPage = { proposals: Proposal[]; nextOffset: number | null };
+
 export type ListSummary = {
   id: string;
   name: string;

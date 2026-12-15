@@ -57,7 +57,7 @@ export function proposalDto(p: ProposalWithRelations, userId: string) {
     status: p.status,
     media: mediaDto(p.media),
     proposedBy: userDto(p.proposedBy),
-    score: up.length - down.length,
+    score: p.score,
     upvotes: up.length,
     downvotes: down.length,
     myVote: p.votes.find((v) => v.userId === userId)?.value ?? 0,
@@ -67,9 +67,11 @@ export function proposalDto(p: ProposalWithRelations, userId: string) {
   };
 }
 
-export function sortByScore<T extends { score: number; createdAt: Date }>(items: T[]) {
-  return items.sort((a, b) => b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime());
-}
+/** Ordre « à regarder » : meilleur score d'abord, puis la plus ancienne proposition. */
+export const byScore = [{ score: "desc" }, { createdAt: "asc" }, { id: "asc" }] satisfies Prisma.ProposalOrderByWithRelationInput[];
+const byWatchedAt = [{ watchedAt: "desc" }, { id: "asc" }] satisfies Prisma.ProposalOrderByWithRelationInput[];
+
+export const PROPOSALS_PAGE_SIZE = 30;
 
 // ---------- Groupes ----------
 
@@ -250,7 +252,12 @@ groupsRouter.get("/:id/proposals", async (req, res) => {
   const groupId = idParam(req.params.id);
   const userId = req.userId!;
   await requireMember(groupId, userId);
-  const { tab } = z.object({ tab: z.enum(["toWatch", "voted", "watched"]).default("toWatch") }).parse(req.query);
+  const { tab, offset } = z
+    .object({
+      tab: z.enum(["toWatch", "voted", "watched"]).default("toWatch"),
+      offset: z.coerce.number().int().min(0).max(100_000).default(0),
+    })
+    .parse(req.query);
 
   const where: Prisma.ProposalWhereInput =
     tab === "watched"
@@ -259,14 +266,19 @@ groupsRouter.get("/:id/proposals", async (req, res) => {
         ? { groupId, status: "TO_WATCH", votes: { some: { userId } } }
         : { groupId, status: "TO_WATCH" };
 
-  const proposals = await prisma.proposal.findMany({ where, include: proposalInclude, take: 200 });
-  const dtos = proposals.map((p) => proposalDto(p, userId));
-  if (tab === "watched") {
-    dtos.sort((a, b) => (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0));
-  } else {
-    sortByScore(dtos);
-  }
-  res.json({ proposals: dtos });
+  // Pagination par décalage : le classement bouge avec les votes, un curseur n'aurait pas de sens.
+  const rows = await prisma.proposal.findMany({
+    where,
+    include: proposalInclude,
+    orderBy: tab === "watched" ? byWatchedAt : byScore,
+    skip: offset,
+    take: PROPOSALS_PAGE_SIZE + 1,
+  });
+  const hasMore = rows.length > PROPOSALS_PAGE_SIZE;
+  res.json({
+    proposals: rows.slice(0, PROPOSALS_PAGE_SIZE).map((p) => proposalDto(p, userId)),
+    nextOffset: hasMore ? offset + PROPOSALS_PAGE_SIZE : null,
+  });
 });
 
 groupsRouter.post("/:id/proposals", async (req, res) => {
@@ -284,6 +296,7 @@ groupsRouter.post("/:id/proposals", async (req, res) => {
       groupId,
       mediaId: media.id,
       proposedById: userId,
+      score: 1,
       votes: { create: { userId, value: 1 } }, // la personne qui propose vote pour
     },
     select: { id: true },
@@ -310,14 +323,17 @@ groupsRouter.put("/:id/proposals/:pid/vote", async (req, res) => {
   const { value } = z.object({ value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }).parse(req.body);
 
   const key = { proposalId_userId: { proposalId, userId } };
-  const previous = await prisma.vote.findUnique({ where: key });
-  if (value === 0) {
-    await prisma.vote.deleteMany({ where: { proposalId, userId } });
-  } else {
-    await prisma.vote.upsert({ where: key, create: { proposalId, userId, value }, update: { value } });
-    if (value === 1 && !previous) {
-      await notify([proposal.proposedById], { actorId: userId, type: "VOTE", groupId, mediaId: proposal.mediaId });
-    }
+  // Vote et score dans la même transaction ; le score avance par incrément (sûr si plusieurs votent en même temps).
+  const previous = await prisma.$transaction(async (tx) => {
+    const before = await tx.vote.findUnique({ where: key });
+    if (value === 0) await tx.vote.deleteMany({ where: { proposalId, userId } });
+    else await tx.vote.upsert({ where: key, create: { proposalId, userId, value }, update: { value } });
+    const delta = value - (before?.value ?? 0);
+    if (delta) await tx.proposal.update({ where: { id: proposalId }, data: { score: { increment: delta } } });
+    return before;
+  });
+  if (value === 1 && !previous) {
+    await notify([proposal.proposedById], { actorId: userId, type: "VOTE", groupId, mediaId: proposal.mediaId });
   }
   const updated = await prisma.proposal.findUniqueOrThrow({ where: { id: proposalId }, include: proposalInclude });
   res.json({ proposal: proposalDto(updated, userId) });

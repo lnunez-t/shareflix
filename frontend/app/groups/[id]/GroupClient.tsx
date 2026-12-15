@@ -16,7 +16,7 @@ import RatingButton from "@/components/RatingButton";
 import Sheet from "@/components/Sheet";
 import { EmptyState, ErrorState, Spinner } from "@/components/States";
 import Tabs from "@/components/Tabs";
-import { ApiError, api, type GroupDetails, type MediaSummary, type Proposal } from "@/lib/api";
+import { ApiError, api, type GroupDetails, type MediaSummary, type Proposal, type ProposalsPage } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 import { ACCEPTED_IMAGE_TYPES, prepareImage } from "@/lib/image";
 import { useApi } from "@/lib/useApi";
@@ -34,7 +34,37 @@ export default function GroupClient({ id, openInvite }: { id: string; openInvite
 function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
   const group = useApi<{ group: GroupDetails }>(`/groups/${id}`);
   const [tab, setTab] = useState<Tab>("toWatch");
-  const proposals = useApi<{ proposals: Proposal[] }>(`/groups/${id}/proposals?tab=${tab}`);
+  const proposalsPath = `/groups/${id}/proposals?tab=${tab}`;
+  const proposals = useApi<ProposalsPage>(proposalsPath);
+  // Pages suivantes (« Voir plus »), rattachées à l'onglet pour lequel elles ont été chargées.
+  const [more, setMore] = useState<{ path: string; items: Proposal[]; nextOffset: number | null; loading: boolean }>({
+    path: "",
+    items: [],
+    nextOffset: null,
+    loading: false,
+  });
+  const extra = more.path === proposalsPath ? more.items : [];
+  const nextOffset = more.path === proposalsPath && more.items.length ? more.nextOffset : proposals.data?.nextOffset ?? null;
+  const shown = [...(proposals.data?.proposals ?? []), ...extra];
+  const reloadProposals = () => {
+    setMore((m) => ({ ...m, path: "", items: [] }));
+    proposals.reload();
+  };
+  const replace = (p: Proposal) => {
+    proposals.mutate((d) => ({ ...d, proposals: d.proposals.map((x) => (x.id === p.id ? p : x)) }));
+    setMore((m) => ({ ...m, items: m.items.map((x) => (x.id === p.id ? p : x)) }));
+  };
+  async function loadMore() {
+    if (nextOffset === null) return;
+    setMore((m) => ({ ...(m.path === proposalsPath ? m : { path: proposalsPath, items: [], nextOffset: null }), loading: true }));
+    try {
+      const page = await api.get<ProposalsPage>(`${proposalsPath}&offset=${nextOffset}`);
+      setMore((m) => ({ path: proposalsPath, items: [...(m.path === proposalsPath ? m.items : []), ...page.proposals], nextOffset: page.nextOffset, loading: false }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Chargement impossible.");
+      setMore((m) => ({ ...m, loading: false }));
+    }
+  }
   const [sheet, setSheet] = useState<"invite" | "manage" | "propose" | null>(openInvite ? "invite" : null);
   const [selected, setSelected] = useState<Proposal | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -54,13 +84,13 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
   async function vote(p: Proposal, value: -1 | 0 | 1) {
     // Mise à jour optimiste, corrigée par la réponse du serveur.
     const optimistic = { ...p, myVote: value, score: p.score - p.myVote + value } as Proposal;
-    proposals.mutate((d) => ({ proposals: d.proposals.map((x) => (x.id === p.id ? optimistic : x)) }));
+    replace(optimistic);
     try {
       const { proposal } = await api.groups.vote(id, p.id, value);
-      proposals.mutate((d) => ({ proposals: d.proposals.map((x) => (x.id === p.id ? proposal : x)) }));
+      replace(proposal);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Vote impossible.");
-      proposals.reload();
+      reloadProposals();
     }
   }
 
@@ -72,7 +102,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
       await api.groups.propose(id, m.mediaType, m.tmdbId);
       setSheet(null);
       setTab("toWatch");
-      proposals.reload();
+      reloadProposals();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Proposition impossible.");
       setSheet(null);
@@ -125,7 +155,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
         />
       )}
       <ul className="flex flex-col gap-2">
-        {proposals.data?.proposals.map((p) => (
+        {shown.map((p) => (
           <li key={p.id}>
             <MediaRow
               media={p.media}
@@ -142,6 +172,10 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
           </li>
         ))}
       </ul>
+
+      {nextOffset !== null && (
+        <Button variant="secondary" onClick={loadMore} loading={more.loading}>Voir plus</Button>
+      )}
 
       <div className="sticky bottom-24 z-20">
         <Button onClick={() => setSheet("propose")}>
@@ -166,7 +200,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
             canDelete={g.role === "OWNER"}
             onDone={() => {
               setSelected(null);
-              proposals.reload();
+              reloadProposals();
             }}
           />
         )}

@@ -200,6 +200,8 @@ model Proposal {
   mediaId      String
   proposedById String
   status       ProposalStatus @default(TO_WATCH)
+  /// Somme des votes (+1 / -1), tenue à jour à chaque vote : permet de trier et paginer en SQL.
+  score        Int            @default(0)
   createdAt    DateTime       @default(now())
   watchedAt    DateTime?
 
@@ -209,7 +211,7 @@ model Proposal {
   votes      Vote[]
 
   @@unique([groupId, mediaId])
-  @@index([groupId, status])
+  @@index([groupId, status, score])
 }
 
 model Vote {
