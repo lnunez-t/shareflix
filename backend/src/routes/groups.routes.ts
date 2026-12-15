@@ -274,15 +274,18 @@ groupsRouter.post("/:id/proposals", async (req, res) => {
   const existing = await prisma.proposal.findUnique({ where: { groupId_mediaId: { groupId, mediaId: media.id } } });
   if (existing) throw new HttpError(409, "ALREADY_PROPOSED", "Ce titre a déjà été proposé dans ce groupe.");
 
-  const proposal = await prisma.proposal.create({
+  const created = await prisma.proposal.create({
     data: {
       groupId,
       mediaId: media.id,
       proposedById: userId,
       votes: { create: { userId, value: 1 } }, // la personne qui propose vote pour
     },
-    include: proposalInclude,
+    select: { id: true },
   });
+  // Relecture séparée : avec `include` sur une écriture, Prisma lance des lectures en parallèle
+  // dans la même transaction, ce que pg déprécie (et refusera en v9).
+  const proposal = await prisma.proposal.findUniqueOrThrow({ where: { id: created.id }, include: proposalInclude });
   await notify(await groupMateIds(userId, groupId), { actorId: userId, type: "PROPOSAL", groupId, mediaId: media.id });
   res.status(201).json({ proposal: proposalDto(proposal, userId) });
 });
@@ -322,11 +325,11 @@ groupsRouter.patch("/:id/proposals/:pid", async (req, res) => {
   await requireMember(groupId, userId);
   await requireProposal(groupId, proposalId);
   const { status } = z.object({ status: z.enum(["TO_WATCH", "WATCHED"]) }).parse(req.body);
-  const updated = await prisma.proposal.update({
+  await prisma.proposal.update({
     where: { id: proposalId },
     data: { status, watchedAt: status === "WATCHED" ? new Date() : null },
-    include: proposalInclude,
   });
+  const updated = await prisma.proposal.findUniqueOrThrow({ where: { id: proposalId }, include: proposalInclude });
   res.json({ proposal: proposalDto(updated, userId) });
 });
 

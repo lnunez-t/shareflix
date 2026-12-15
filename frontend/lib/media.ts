@@ -10,9 +10,9 @@ export function backdropUrl(path: string | null | undefined) {
   return path ? `${IMG}/w1280${path}` : null;
 }
 
-/** URL de la fiche : /pages/movie/movie-693134 ou /pages/movie/tv-1396 */
+/** URL de la fiche : /movie/movie-693134 ou /movie/tv-1396 */
 export function mediaHref(mediaType: MediaType, tmdbId: number) {
-  return `/pages/movie/${mediaType}-${tmdbId}`;
+  return `/movie/${mediaType}-${tmdbId}`;
 }
 
 export function parseMediaSlug(slug: string): { mediaType: MediaType; tmdbId: number } | null {

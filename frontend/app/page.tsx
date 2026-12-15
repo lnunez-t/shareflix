@@ -38,11 +38,11 @@ export default function HomePage() {
 
       {/* Buttons */}
       <div className="w-full max-w-xs flex flex-col gap-4">
-        <Link href="/pages/register">
+        <Link href="/register">
           <Button>Créer un compte</Button>
         </Link>
 
-        <Link href="/pages/login">
+        <Link href="/login">
           <button
             type="button"
             className="h-13 w-full rounded-2xl bg-[#1E1E28] px-4 py-3 font-semibold text-white border border-[#2E2E3A] hover:bg-[#2E2E3A] transition-colors"

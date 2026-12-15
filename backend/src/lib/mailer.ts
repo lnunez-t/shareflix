@@ -34,7 +34,7 @@ function escapeHtml(s: string) {
 }
 
 export async function sendPasswordResetEmail(to: string, name: string, token: string) {
-  const url = `${env.FRONTEND_URL}/pages/reset-password?token=${encodeURIComponent(token)}`;
+  const url = `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
   const minutes = Math.round(authConfig.resetTokenTtlSeconds / 60);
   const text = [
     `Bonjour ${name},`,

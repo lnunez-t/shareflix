@@ -79,7 +79,9 @@ listsRouter.post("/", async (req, res) => {
   if ((await prisma.list.count({ where: { ownerId: userId } })) >= MAX_LISTS) {
     throw new HttpError(400, "TOO_MANY_LISTS", `Tu as atteint la limite de ${MAX_LISTS} listes.`);
   }
-  const list = await prisma.list.create({ data: { ownerId: userId, ...body }, include: summaryInclude });
+  // Création puis relecture : voir proposal.create dans groups.routes.ts.
+  const { id } = await prisma.list.create({ data: { ownerId: userId, ...body }, select: { id: true } });
+  const list = await prisma.list.findUniqueOrThrow({ where: { id }, include: summaryInclude });
   res.status(201).json({ list: listSummary(list, userId) });
 });
 

@@ -14,7 +14,7 @@ type ListLike = {
 
 export default function ListRow({ list, showOwner = false }: { list: ListLike; showOwner?: boolean }) {
   return (
-    <Link href={`/pages/lists/${list.id}`} className="flex items-center gap-3 rounded-2xl bg-[#14141C] p-2.5 hover:bg-[#1E1E28]">
+    <Link href={`/lists/${list.id}`} className="flex items-center gap-3 rounded-2xl bg-[#14141C] p-2.5 hover:bg-[#1E1E28]">
       <div className="flex w-[4.5rem] flex-shrink-0 gap-1">
         {[0, 1].map((i) =>
           list.preview[i] ? (

@@ -53,7 +53,7 @@ export function RedirectIfAuthenticated({ children }: { children: React.ReactNod
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user) router.replace("/pages/home");
+    if (!loading && user) router.replace("/home");
   }, [loading, user, router]);
 
   if (loading || user) return <FullPageSpinner />;
@@ -67,7 +67,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/pages/login");
+    if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
   if (loading || !user) return <FullPageSpinner />;

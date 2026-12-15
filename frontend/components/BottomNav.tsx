@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 import { HomeIcon, ListIcon, SearchIcon, UserIcon } from "@/components/Icons";
 
 const ITEMS = [
-  { href: "/pages/home", label: "Accueil", icon: HomeIcon, match: ["/pages/home", "/pages/groups", "/pages/notifications"] },
-  { href: "/pages/search", label: "Recherche", icon: SearchIcon, match: ["/pages/search", "/pages/movie"] },
-  { href: "/pages/lists", label: "Mes listes", icon: ListIcon, match: ["/pages/lists"] },
-  { href: "/pages/profile", label: "Profil", icon: UserIcon, match: ["/pages/profile", "/pages/users"] },
+  { href: "/home", label: "Accueil", icon: HomeIcon, match: ["/home", "/groups", "/notifications"] },
+  { href: "/search", label: "Recherche", icon: SearchIcon, match: ["/search", "/movie"] },
+  { href: "/lists", label: "Mes listes", icon: ListIcon, match: ["/lists"] },
+  { href: "/profile", label: "Profil", icon: UserIcon, match: ["/profile", "/users"] },
 ];
 
 export default function BottomNav() {
