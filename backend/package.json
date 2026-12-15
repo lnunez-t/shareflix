@@ -45,5 +45,8 @@
   "type": "module",
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "effect": "^3.22.6"
   }
 }
