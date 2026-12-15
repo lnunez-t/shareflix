@@ -617,3 +617,16 @@ describe("propositions : score stocké et pagination", () => {
     }
   });
 });
+
+describe("non-lus (mode sans temps réel)", () => {
+  it("GET /me/notifications/unread donne le nombre de non-lus", async () => {
+    const emma = await newUser("Emma Dupont", "emma@example.com");
+    const tom = await newUser("Tom Durand", "tom@example.com");
+    const list = (await send(emma.agent, "post", "/lists", { name: "Cultes", isPublic: true })).body.list;
+    expect((await emma.agent.get("/me/notifications/unread")).body).toEqual({ unread: 0 });
+    await send(tom.agent, "post", `/lists/${list.id}/follow`);
+    expect((await emma.agent.get("/me/notifications/unread")).body).toEqual({ unread: 1 });
+    await send(emma.agent, "post", "/me/notifications/read");
+    expect((await emma.agent.get("/me/notifications/unread")).body).toEqual({ unread: 0 });
+  });
+});

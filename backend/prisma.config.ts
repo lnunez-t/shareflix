@@ -9,6 +9,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Les migrations passent par une connexion directe (ou le pooler Supabase en mode session) :
+    // le pooler en mode transaction, utilisé par l'app, ne convient pas à la CLI.
+    url: process.env["DIRECT_URL"] || process.env["DATABASE_URL"],
   },
 });

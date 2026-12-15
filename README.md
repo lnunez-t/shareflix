@@ -56,6 +56,62 @@ Sans `--profile app`, `docker compose up -d` ne lance que Postgres et Mailpit (d
 En production, placer l'API et le frontend derrière un reverse proxy HTTPS, renseigner `FRONTEND_URL`,
 `NEXT_PUBLIC_API_URL`, `TRUST_PROXY`, un vrai SMTP, et `COOKIE_DOMAIN` si les deux sont sur des sous-domaines.
 
+## Déploiement sur Vercel + Supabase
+
+Deux projets Vercel, une base Supabase. Le frontend relaie l'API sous `/api` : le navigateur ne voit qu'une
+seule adresse, les cookies de session fonctionnent donc sans nom de domaine.
+
+### 1. Base de données (Supabase)
+
+1. Créer un projet Supabase, puis dans **Connect** récupérer deux chaînes de connexion :
+   - **Transaction pooler** (port 6543) → `DATABASE_URL` de l'API ;
+   - **Session pooler** (port 5432) → `DIRECT_URL`, pour les migrations.
+2. Créer les tables depuis ton ordinateur :
+   ```bash
+   cd backend
+   DATABASE_URL="<session pooler>" DIRECT_URL="<session pooler>" npx prisma migrate deploy
+   ```
+   À refaire à chaque nouvelle migration, avant de déployer l'API.
+
+### 2. API (projet Vercel « shareflix-api »)
+
+- Importer le dépôt GitHub, **Root Directory = `backend`**. `backend/vercel.json` règle le reste
+  (build TypeScript + Prisma, une fonction `api/index.js` pour toutes les routes).
+- Variables d'environnement :
+
+  | Variable | Valeur |
+  |---|---|
+  | `NODE_ENV` | `production` |
+  | `DATABASE_URL` | chaîne **Transaction pooler** de Supabase |
+  | `DB_POOL_MAX` | `1` |
+  | `FRONTEND_URL` | `https://<projet-front>.vercel.app` (sans `/` final) |
+  | `API_PUBLIC_PATH` | `/api` |
+  | `JWT_ACCESS_SECRET` | 48 octets aléatoires (voir `.env.example`) |
+  | `TMDB_API_KEY` | clé TMDB |
+  | `TRUST_PROXY` | `1` |
+  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | un vrai service d'envoi (Resend, Brevo…) : obligatoire en production |
+
+- Vérifier : `https://<projet-api>.vercel.app/health` → `{"status":"ok"}`.
+
+### 3. Frontend (projet Vercel « shareflix »)
+
+- Importer le même dépôt, **Root Directory = `frontend`** (Next.js est détecté).
+- Variables d'environnement (lues **au build** : redéployer après un changement) :
+
+  | Variable | Valeur |
+  |---|---|
+  | `NEXT_PUBLIC_API_URL` | `/api` |
+  | `API_PROXY_TARGET` | `https://<projet-api>.vercel.app` |
+  | `NEXT_PUBLIC_REALTIME` | `poll` |
+
+### Limites de cet hébergement
+
+- **Notifications** : pas de flux temps réel (une fonction Vercel est coupée au bout de 300 s et chaque requête
+  peut arriver sur une instance différente). En mode `poll`, la pastille se met à jour toutes les 30 s.
+- **Limitation de débit par IP** : gardée en mémoire, donc propre à chaque instance (moins stricte).
+  Le verrouillage d'un compte après 5 échecs de connexion, lui, est en base et reste efficace.
+- Deux adresses `*.vercel.app` distinctes ne partagent pas de cookies : toujours passer par `/api` du frontend.
+
 ## Fonctionnalités
 
 | Écran | Route | API |

@@ -40,6 +40,9 @@ const resetSchema = z
 
 // ---------- Cookies ----------
 
+/** Chemin vu par le navigateur : /auth, ou /api/auth quand le frontend relaie l'API. */
+const REFRESH_COOKIE_PATH = `${env.API_PUBLIC_PATH}/auth`;
+
 const baseCookie: CookieOptions = {
   httpOnly: true,
   secure: isProd,
@@ -54,7 +57,7 @@ function setSessionCookies(res: Response, session: auth.Session) {
   });
   res.cookie(authConfig.cookies.refresh, session.refreshToken, {
     ...baseCookie,
-    path: "/auth", // n'est envoyé qu'aux routes d'authentification
+    path: REFRESH_COOKIE_PATH, // n'est envoyé qu'aux routes d'authentification
     maxAge: authConfig.refreshTokenTtlSeconds * 1000,
   });
   res.cookie(authConfig.cookies.session, "1", { ...sessionHintCookie, maxAge: authConfig.refreshTokenTtlSeconds * 1000 });
@@ -71,7 +74,7 @@ const sessionHintCookie: CookieOptions = {
 
 export function clearSessionCookies(res: Response) {
   res.clearCookie(authConfig.cookies.access, { ...baseCookie, path: "/" });
-  res.clearCookie(authConfig.cookies.refresh, { ...baseCookie, path: "/auth" });
+  res.clearCookie(authConfig.cookies.refresh, { ...baseCookie, path: REFRESH_COOKIE_PATH });
   res.clearCookie(authConfig.cookies.session, sessionHintCookie);
 }
 

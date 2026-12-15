@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [new URL("https://image.tmdb.org/t/p/**")],
   },
+  // Sur Vercel, l'API est relayée sous /api : une seule origine pour le navigateur, donc cookies
+  // « first-party » même sans nom de domaine. Dans ce cas : NEXT_PUBLIC_API_URL="/api" et
+  // API_PROXY_TARGET = URL de l'API (ex. https://shareflix-api.vercel.app).
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET?.replace(/\/$/, "");
+    return target ? [{ source: "/api/:path*", destination: `${target}/:path*` }] : [];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

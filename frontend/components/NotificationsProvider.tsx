@@ -2,7 +2,11 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
-import { API_URL, refreshSession } from "@/lib/api";
+import { API_URL, apiFetch, refreshSession } from "@/lib/api";
+
+/** « poll » : interroge l'API toutes les 30 s (hébergement serverless, où un flux SSE ne tient pas). */
+const MODE = process.env.NEXT_PUBLIC_REALTIME === "poll" ? "poll" : "sse";
+const POLL_INTERVAL_MS = 30_000;
 
 type NotificationsContextValue = {
   /** Nombre de non-lus reçu en direct (null tant que le flux n'a rien envoyé). */
@@ -22,8 +26,34 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const userId = user?.id;
   const [state, setState] = useState<NotificationsContextValue>({ unread: null, arrivals: 0 });
 
+  // Mode « poll » : nombre de non-lus à intervalle régulier, seulement quand l'onglet est visible.
   useEffect(() => {
-    if (!userId || typeof EventSource === "undefined") return;
+    if (!userId || MODE !== "poll") return;
+    let stopped = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const { unread } = await apiFetch<{ unread: number }>("/me/notifications/unread");
+        if (!stopped) {
+          setState((s) => ({ unread, arrivals: s.unread !== null && unread > s.unread ? s.arrivals + 1 : s.arrivals }));
+        }
+      } catch {
+        // Réseau ou session : on réessaiera au prochain tour.
+      }
+    };
+    void check();
+    const timer = setInterval(check, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      setState({ unread: null, arrivals: 0 });
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || MODE !== "sse" || typeof EventSource === "undefined") return;
     let source: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;

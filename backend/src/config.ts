@@ -21,6 +21,14 @@ const envSchema = z.object({
   /** Domaine du cookie indicateur de session, à partager avec le frontend s'ils sont sur deux
    *  sous-domaines (ex. « .shareflix.fr »). Vide = domaine de l'API (suffit en local). */
   COOKIE_DOMAIN: z.string().optional(),
+  /** Chemin sous lequel le navigateur voit l'API quand le frontend la relaie (ex. « /api » sur Vercel).
+   *  Sert au chemin du cookie de refresh. Vide = API appelée directement (développement, Docker). */
+  API_PUBLIC_PATH: z
+    .string()
+    .regex(/^(\/[A-Za-z0-9_-]+)*$/, "API_PUBLIC_PATH doit ressembler à « /api »")
+    .default(""),
+  /** Connexions PostgreSQL max par instance : 1 à 3 en serverless (Vercel + pooler Supabase). */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 });
 
 // Une variable définie mais vide (ex. `SMTP_PORT=`) est traitée comme absente.

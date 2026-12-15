@@ -214,6 +214,11 @@ meRouter.get("/events", async (req, res) => {
   res.on("close", cleanup);
 });
 
+/** Nombre de non-lus seul : interrogé régulièrement quand le temps réel (SSE) n'est pas disponible. */
+meRouter.get("/notifications/unread", async (req, res) => {
+  res.json({ unread: await prisma.notification.count({ where: { userId: req.userId!, read: false } }) });
+});
+
 meRouter.post("/notifications/read", async (req, res) => {
   await prisma.notification.updateMany({ where: { userId: req.userId!, read: false }, data: { read: true } });
   publish([req.userId!], { type: "notification" }); // les autres onglets mettent leur pastille à jour
