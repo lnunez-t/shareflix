@@ -32,6 +32,7 @@ dans `backend/.env` (`TMDB_API_KEY=` — clé v3 ou jeton de lecture v4). Sans e
 Sans SMTP configuré, les e-mails (lien de réinitialisation) s'affichent dans la console du backend.
 
 Tests backend (base `shareflix_test` requise) : `cd backend && npm test`
+Tests frontend (Vitest + Testing Library, sans serveur) : `cd frontend && npm test`
 
 ## Déploiement avec Docker
 
