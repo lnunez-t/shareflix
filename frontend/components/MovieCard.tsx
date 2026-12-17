@@ -29,26 +29,31 @@ export function MediaRow({
   href?: boolean;
 }) {
   const meta = [media.year, media.mediaType === "tv" ? "Série" : null, media.genres?.[0]].filter(Boolean).join(" • ");
-  const body = (
-    <>
-      <Poster path={media.posterPath} title={media.title} className="w-14 flex-shrink-0" sizes="56px" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-white">{media.title}</p>
-        {meta && <p className="truncate text-xs text-[#A1A1AA]">{meta}</p>}
-        {subtitle && <div className="mt-1 text-xs text-[#A1A1AA]">{subtitle}</div>}
-      </div>
-    </>
+  // « Lien étiré » : seul le titre est un <a>, mais son ::after couvre toute la ligne. Le sous-titre peut
+  // donc contenir ses propres liens (ex. le groupe) sans <a> imbriqués ; ils passent au-dessus du calque.
+  const title = href ? (
+    <Link
+      href={mediaHref(media.mediaType, media.tmdbId)}
+      className="after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[#8B2CFF]"
+    >
+      {media.title}
+    </Link>
+  ) : (
+    media.title
   );
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-[#14141C] p-2.5">
-      {href ? (
-        <Link href={mediaHref(media.mediaType, media.tmdbId)} className="flex min-w-0 flex-1 items-center gap-3">
-          {body}
-        </Link>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
-      )}
-      {right}
+    <div className="relative flex items-center gap-3 rounded-2xl bg-[#14141C] p-2.5">
+      <Poster path={media.posterPath} title={media.title} className="w-14 flex-shrink-0" sizes="56px" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-white">{title}</p>
+        {meta && <p className="truncate text-xs text-[#A1A1AA]">{meta}</p>}
+        {subtitle && (
+          <div className="mt-1 text-xs text-[#A1A1AA] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10">
+            {subtitle}
+          </div>
+        )}
+      </div>
+      {right && <div className="relative z-10 flex-shrink-0">{right}</div>}
     </div>
   );
 }
