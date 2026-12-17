@@ -217,6 +217,16 @@ describe("refresh token (rotation + détection de vol)", () => {
     const res = await request(app).post("/auth/refresh").set("Origin", ORIGIN).set("Cookie", `sf_refresh=${r1}`).set("Content-Type", "application/json").send({});
     expect(res.status).toBe(401);
   });
+
+  it("efface les sessions expirées (et leur IP) à la connexion suivante", async () => {
+    const reg = await registerUser();
+    const r1 = cookieValue(reg, "sf_refresh")!;
+    await prisma.refreshToken.update({ where: { tokenHash: sha256(r1) }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    const login = await post("/auth/login", { email: "emma@example.com", password: STRONG });
+    expect(login.status).toBe(200);
+    expect(await prisma.refreshToken.count({ where: { tokenHash: sha256(r1) } })).toBe(0);
+    expect(await prisma.refreshToken.count()).toBe(1);
+  });
 });
 
 describe("mot de passe oublié / réinitialisation", () => {

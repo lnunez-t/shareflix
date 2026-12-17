@@ -91,7 +91,7 @@ function NotificationsContent() {
       {loading && <Spinner />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data?.notifications.length === 0 && (
-        <EmptyState icon={<BellIcon size={28} />} title="Rien de neuf" text="Tu seras prévenu·e quand tes amis proposeront ou voteront pour un titre." />
+        <EmptyState icon={<BellIcon size={28} />} title="Rien de neuf" text="Tu seras prévenu·e quand tes amis proposeront ou aimeront un titre." />
       )}
       <ul className="flex flex-col gap-1">
         {items.map((n) => (

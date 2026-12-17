@@ -51,6 +51,10 @@ export default function HomePage() {
           </button>
         </Link>
       </div>
+
+      <Link href="/confidentialite" className="mt-10 text-xs text-[#71717A] hover:text-white hover:underline">
+        Confidentialité et conditions
+      </Link>
     </main>
     </RedirectIfAuthenticated>
   );

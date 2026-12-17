@@ -114,8 +114,8 @@ export default function RegisterPage() {
               {accepted && <CheckIcon size={12} className="text-white" />}
             </span>
             <span className="text-sm leading-relaxed text-white">
-              J&apos;accepte les <span className="font-medium text-[#FF3B6B]">Conditions d&apos;utilisation</span> et la{" "}
-              <span className="font-medium text-[#FF3B6B]">Politique de confidentialité</span>
+              J&apos;accepte les <Link href="/confidentialite" target="_blank" className="font-medium text-[#FF3B6B] hover:underline">Conditions d&apos;utilisation</Link> et la{" "}
+              <Link href="/confidentialite" target="_blank" className="font-medium text-[#FF3B6B] hover:underline">Politique de confidentialité</Link>
             </span>
           </label>
           {errors.acceptTerms && <p role="alert" className="px-1 text-xs text-[#FF3B6B]">{errors.acceptTerms}</p>}

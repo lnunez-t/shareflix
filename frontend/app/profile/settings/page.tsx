@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
@@ -206,7 +207,8 @@ function MyData() {
     <section className="flex flex-col gap-3 border-t border-[#1E1E28] pt-6">
       <SectionHeader title="Mes données" />
       <p className="-mt-1 text-xs text-[#A1A1AA]">
-        Télécharge une copie de toutes tes données (profil, groupes, listes, votes, avis…) au format JSON.
+        Télécharge une copie de toutes tes données (profil, groupes, listes, likes, avis…) au format JSON.{" "}
+        <Link href="/confidentialite" className="text-[#FF3B6B] hover:underline">Confidentialité et conditions</Link>
       </p>
       {error && !confirmOpen && <FormAlert>{error}</FormAlert>}
       <Button variant="secondary" onClick={download} loading={exporting}>Télécharger mes données</Button>
@@ -225,7 +227,7 @@ function MyData() {
       <Sheet open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Supprimer mon compte">
         <form onSubmit={remove} className="flex flex-col gap-4" noValidate>
           <p className="text-sm leading-relaxed text-[#C4C4CC]">
-            Ton compte, tes listes, tes votes, tes avis et ta photo seront <strong>définitivement</strong> supprimés.
+            Ton compte, tes listes, tes likes, tes avis et ta photo seront <strong>définitivement</strong> supprimés.
             Dans tes groupes, la gestion passe au membre suivant ; un groupe dont tu es le seul membre disparaît.
           </p>
           {error && <FormAlert>{error}</FormAlert>}

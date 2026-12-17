@@ -109,7 +109,7 @@ function HomeContent() {
               <EmptyState
                 icon={<SearchIcon size={28} />}
                 title="Rien à l'affiche"
-                text="Propose un film ou une série à l'un de tes groupes pour lancer le vote."
+                text="Propose un film ou une série à l'un de tes groupes pour que tes amis puissent liker ta proposition."
               />
             ) : (
               <ul className="flex flex-col gap-2">

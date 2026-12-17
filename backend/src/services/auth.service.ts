@@ -80,16 +80,22 @@ async function createSession(
   user: UserRecord & { tokenVersion: number },
   meta: ClientMeta, familyId: string = randomUUID()): Promise<Session> {
   const refreshToken = generateOpaqueToken();
-  await prisma.refreshToken.create({
-    data: {
-      tokenHash: sha256(refreshToken),
-      userId: user.id,
-      familyId,
-      expiresAt: new Date(Date.now() + authConfig.refreshTokenTtlSeconds * 1000),
-      ip: meta.ip,
-      userAgent: meta.userAgent?.slice(0, 255),
-    },
-  });
+  const now = new Date();
+  await prisma.$transaction([
+    // Minimisation des données : les sessions expirées (et l'IP / l'appareil qu'elles contiennent)
+    // ne servent plus à rien, on les efface à chaque nouvelle session de l'utilisateur.
+    prisma.refreshToken.deleteMany({ where: { userId: user.id, expiresAt: { lt: now } } }),
+    prisma.refreshToken.create({
+      data: {
+        tokenHash: sha256(refreshToken),
+        userId: user.id,
+        familyId,
+        expiresAt: new Date(now.getTime() + authConfig.refreshTokenTtlSeconds * 1000),
+        ip: meta.ip,
+        userAgent: meta.userAgent?.slice(0, 255),
+      },
+    }),
+  ]);
   return { user: toPublicUser(user), accessToken: signAccessToken(user.id, user.tokenVersion), refreshToken };
 }
 

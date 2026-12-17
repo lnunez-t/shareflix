@@ -103,6 +103,11 @@ seule adresse, les cookies de session fonctionnent donc sans nom de domaine.
   | `NEXT_PUBLIC_API_URL` | `/api` |
   | `API_PROXY_TARGET` | `https://<projet-api>.vercel.app` |
   | `NEXT_PUBLIC_REALTIME` | `poll` |
+  | `NEXT_PUBLIC_CONTACT_EMAIL` | adresse affichée sur la page `/confidentialite` (facultatif) |
+
+Les deux `vercel.json` fixent la région des fonctions à **`dub1` (Dublin)**, à côté de la base Supabase
+(`eu-west-1`) : moins de latence, et les données restent dans l'Union européenne. Vérifiable dans
+Vercel → projet → Settings → Functions → Function Region.
 
 ### Limites de cet hébergement
 
@@ -111,6 +116,30 @@ seule adresse, les cookies de session fonctionnent donc sans nom de domaine.
 - **Limitation de débit par IP** : gardée en mémoire, donc propre à chaque instance (moins stricte).
   Le verrouillage d'un compte après 5 échecs de connexion, lui, est en base et reste efficace.
 - Deux adresses `*.vercel.app` distinctes ne partagent pas de cookies : toujours passer par `/api` du frontend.
+
+## Sauvegardes
+
+Le plan gratuit de Supabase ne fournit pas de sauvegarde téléchargeable. Pour en faire une (Postgres ≥ la
+version du serveur requis : `brew install postgresql@17`) :
+
+```bash
+cd backend
+BACKUP_DATABASE_URL="postgresql://postgres.<ref>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres" npm run db:backup
+```
+
+- URL du **session pooler** (port 5432) **sans le mot de passe** : il est demandé au lancement, sans s'afficher.
+- Le fichier arrive dans `backend/backups/` (ignoré par git, lisible par toi seule) : il contient les données
+  personnelles des utilisateurs, ne le partage pas. La page de confidentialité annonce **30 jours de
+  conservation au plus** : supprime les plus anciens.
+- Restauration (⚠️ remplace les données existantes) :
+  `pg_restore --clean --if-exists --no-owner --no-privileges -d "<url avec mot de passe>" backend/backups/<fichier>.dump`
+
+## Confidentialité
+
+La page publique `/confidentialite` (liée depuis l'inscription, l'accueil et les paramètres) décrit les données
+collectées, les hébergeurs, les durées de conservation, les droits RGPD, les conditions d'utilisation et
+l'attribution TMDB. **À mettre à jour** si l'app collecte de nouvelles données ou change d'hébergeur.
+Les sessions expirées (avec leur IP) sont effacées à chaque nouvelle connexion de l'utilisateur.
 
 ## Fonctionnalités
 

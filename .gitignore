@@ -63,3 +63,5 @@ coverage/
 
 # Misc
 *.pem
+# Sauvegardes de la base (données personnelles)
+backend/backups/
