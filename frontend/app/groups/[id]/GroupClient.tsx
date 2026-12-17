@@ -21,7 +21,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ACCEPTED_IMAGE_TYPES, prepareImage } from "@/lib/image";
 import { useApi } from "@/lib/useApi";
 
-type Tab = "toWatch" | "voted" | "watched";
+type Tab = "toWatch" | "watched";
 
 export default function GroupClient({ id, openInvite }: { id: string; openInvite: boolean }) {
   return (
@@ -139,7 +139,6 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
       <Tabs
         tabs={[
           { value: "toWatch", label: "À regarder" },
-          { value: "voted", label: "Votés" },
           { value: "watched", label: "Déjà vus" },
         ]}
         value={tab}
@@ -150,7 +149,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
       {proposals.error && <ErrorState error={proposals.error} onRetry={proposals.reload} />}
       {proposals.data?.proposals.length === 0 && (
         <EmptyState
-          title={tab === "watched" ? "Rien de vu pour l'instant" : tab === "voted" ? "Tu n'as encore voté pour rien" : "Aucune proposition"}
+          title={tab === "watched" ? "Rien de vu pour l'instant" : "Aucune proposition"}
           text={tab === "toWatch" ? "Propose le premier film ou la première série du groupe !" : undefined}
         />
       )}

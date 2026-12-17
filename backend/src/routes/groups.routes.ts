@@ -254,17 +254,12 @@ groupsRouter.get("/:id/proposals", async (req, res) => {
   await requireMember(groupId, userId);
   const { tab, offset } = z
     .object({
-      tab: z.enum(["toWatch", "voted", "watched"]).default("toWatch"),
+      tab: z.enum(["toWatch", "watched"]).default("toWatch"),
       offset: z.coerce.number().int().min(0).max(100_000).default(0),
     })
     .parse(req.query);
 
-  const where: Prisma.ProposalWhereInput =
-    tab === "watched"
-      ? { groupId, status: "WATCHED" }
-      : tab === "voted"
-        ? { groupId, status: "TO_WATCH", votes: { some: { userId } } }
-        : { groupId, status: "TO_WATCH" };
+  const where: Prisma.ProposalWhereInput = { groupId, status: tab === "watched" ? "WATCHED" : "TO_WATCH" };
 
   // Pagination par décalage : le classement bouge avec les votes, un curseur n'aurait pas de sens.
   const rows = await prisma.proposal.findMany({
