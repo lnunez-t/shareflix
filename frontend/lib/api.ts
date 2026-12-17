@@ -173,11 +173,10 @@ export type Proposal = {
   status: "TO_WATCH" | "WATCHED";
   media: MediaSummary;
   proposedBy: PublicUser;
-  score: number;
-  upvotes: number;
-  downvotes: number;
-  myVote: -1 | 0 | 1;
-  voters: PublicUser[];
+  likes: number;
+  liked: boolean;
+  /** Premières personnes qui ont liké (pour les avatars). */
+  likers: PublicUser[];
   createdAt: string;
   watchedAt: string | null;
 };
@@ -270,8 +269,8 @@ export const api = {
     removeMember: (id: string, userId: string) => send<void>("DELETE", `/groups/${id}/members/${userId}`),
     propose: (id: string, mediaType: MediaType, tmdbId: number) =>
       send<{ proposal: Proposal }>("POST", `/groups/${id}/proposals`, { mediaType, tmdbId }),
-    vote: (id: string, proposalId: string, value: -1 | 0 | 1) =>
-      send<{ proposal: Proposal }>("PUT", `/groups/${id}/proposals/${proposalId}/vote`, { value }),
+    like: (id: string, proposalId: string, liked: boolean) =>
+      send<{ proposal: Proposal }>("PUT", `/groups/${id}/proposals/${proposalId}/like`, { liked }),
     setStatus: (id: string, proposalId: string, status: "TO_WATCH" | "WATCHED") =>
       send<{ proposal: Proposal }>("PATCH", `/groups/${id}/proposals/${proposalId}`, { status }),
     deleteProposal: (id: string, proposalId: string) => send<void>("DELETE", `/groups/${id}/proposals/${proposalId}`),

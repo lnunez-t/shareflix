@@ -49,25 +49,21 @@ export const proposalInclude = {
 type ProposalWithRelations = Prisma.ProposalGetPayload<{ include: typeof proposalInclude }>;
 
 export function proposalDto(p: ProposalWithRelations, userId: string) {
-  const up = p.votes.filter((v) => v.value > 0);
-  const down = p.votes.filter((v) => v.value < 0);
   return {
     id: p.id,
     groupId: p.groupId,
     status: p.status,
     media: mediaDto(p.media),
     proposedBy: userDto(p.proposedBy),
-    score: p.score,
-    upvotes: up.length,
-    downvotes: down.length,
-    myVote: p.votes.find((v) => v.userId === userId)?.value ?? 0,
-    voters: up.slice(0, 4).map((v) => userDto(v.user)),
+    likes: p.score,
+    liked: p.votes.some((v) => v.userId === userId),
+    likers: p.votes.slice(0, 4).map((v) => userDto(v.user)),
     createdAt: p.createdAt,
     watchedAt: p.watchedAt,
   };
 }
 
-/** Ordre « à regarder » : meilleur score d'abord, puis la plus ancienne proposition. */
+/** Ordre « à regarder » : le plus de likes d'abord, puis la plus ancienne proposition. */
 export const byScore = [{ score: "desc" }, { createdAt: "asc" }, { id: "asc" }] satisfies Prisma.ProposalOrderByWithRelationInput[];
 const byWatchedAt = [{ watchedAt: "desc" }, { id: "asc" }] satisfies Prisma.ProposalOrderByWithRelationInput[];
 
@@ -292,7 +288,7 @@ groupsRouter.post("/:id/proposals", async (req, res) => {
       mediaId: media.id,
       proposedById: userId,
       score: 1,
-      votes: { create: { userId, value: 1 } }, // la personne qui propose vote pour
+      votes: { create: { userId } }, // la personne qui propose aime son titre (elle peut retirer son like)
     },
     select: { id: true },
   });
@@ -309,26 +305,30 @@ async function requireProposal(groupId: string, proposalId: string) {
   return proposal;
 }
 
-groupsRouter.put("/:id/proposals/:pid/vote", async (req, res) => {
+/** Ajoute ou retire mon like. Idempotent : liker deux fois ne compte qu'une fois. */
+groupsRouter.put("/:id/proposals/:pid/like", async (req, res) => {
   const groupId = idParam(req.params.id);
   const proposalId = idParam(req.params.pid);
   const userId = req.userId!;
   await requireMember(groupId, userId);
   const proposal = await requireProposal(groupId, proposalId);
-  const { value } = z.object({ value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }).parse(req.body);
+  const { liked } = z.object({ liked: z.boolean() }).parse(req.body);
 
-  const key = { proposalId_userId: { proposalId, userId } };
-  // Vote et score dans la même transaction ; le score avance par incrément (sûr si plusieurs votent en même temps).
-  const previous = await prisma.$transaction(async (tx) => {
-    const before = await tx.vote.findUnique({ where: key });
-    if (value === 0) await tx.vote.deleteMany({ where: { proposalId, userId } });
-    else await tx.vote.upsert({ where: key, create: { proposalId, userId, value }, update: { value } });
-    const delta = value - (before?.value ?? 0);
-    if (delta) await tx.proposal.update({ where: { id: proposalId }, data: { score: { increment: delta } } });
-    return before;
+  // Like et compteur dans la même transaction ; le compteur avance du nombre de lignes réellement
+  // créées ou supprimées (sûr si plusieurs personnes likent en même temps).
+  const added = await prisma.$transaction(async (tx) => {
+    const { count } = liked
+      ? await tx.vote.createMany({ data: [{ proposalId, userId }], skipDuplicates: true })
+      : await tx.vote.deleteMany({ where: { proposalId, userId } });
+    if (count) await tx.proposal.update({ where: { id: proposalId }, data: { score: { increment: liked ? count : -count } } });
+    return liked && count > 0;
   });
-  if (value === 1 && !previous) {
-    await notify([proposal.proposedById], { actorId: userId, type: "VOTE", groupId, mediaId: proposal.mediaId });
+  if (added && proposal.proposedById !== userId) {
+    // Pas de rafale de notifications si quelqu'un like / retire / like à nouveau.
+    const recent = await prisma.notification.count({
+      where: { type: "VOTE", actorId: userId, groupId, mediaId: proposal.mediaId, createdAt: { gt: new Date(Date.now() - 24 * 3600 * 1000) } },
+    });
+    if (!recent) await notify([proposal.proposedById], { actorId: userId, type: "VOTE", groupId, mediaId: proposal.mediaId });
   }
   const updated = await prisma.proposal.findUniqueOrThrow({ where: { id: proposalId }, include: proposalInclude });
   res.json({ proposal: proposalDto(updated, userId) });

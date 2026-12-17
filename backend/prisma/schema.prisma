@@ -200,7 +200,7 @@ model Proposal {
   mediaId      String
   proposedById String
   status       ProposalStatus @default(TO_WATCH)
-  /// Somme des votes (+1 / -1), tenue à jour à chaque vote : permet de trier et paginer en SQL.
+  /// Nombre de likes, tenu à jour à chaque like / retrait : permet de trier et paginer en SQL.
   score        Int            @default(0)
   createdAt    DateTime       @default(now())
   watchedAt    DateTime?
@@ -214,11 +214,10 @@ model Proposal {
   @@index([groupId, status, score])
 }
 
+/// Un « like » d'un membre sur une proposition (une ligne = j'aime ; retirer le like supprime la ligne).
 model Vote {
   proposalId String
   userId     String
-  /// +1 ou -1
-  value      Int
   createdAt  DateTime @default(now())
 
   proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)

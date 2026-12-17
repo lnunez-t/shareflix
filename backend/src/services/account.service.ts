@@ -26,7 +26,7 @@ export async function exportData(userId: string) {
       avatar: { select: { mimeType: true, data: true } },
       memberships: { select: { role: true, joinedAt: true, group: { select: { id: true, name: true } } } },
       proposals: { select: { createdAt: true, status: true, watchedAt: true, group: { select: { name: true } }, media } },
-      votes: { select: { value: true, createdAt: true, proposal: { select: { group: { select: { name: true } }, media } } } },
+      votes: { select: { createdAt: true, proposal: { select: { group: { select: { name: true } }, media } } } },
       lists: {
         select: { id: true, name: true, isPublic: true, createdAt: true, items: { select: { addedAt: true, media } } },
       },
@@ -42,12 +42,13 @@ export async function exportData(userId: string) {
       },
     },
   });
-  const { avatar, refreshTokens, ...data } = user;
+  const { avatar, refreshTokens, votes, ...data } = user;
   return {
     exportedAt: new Date(),
     format: "shareflix-export/1",
     ...data,
     avatar: avatar ? `data:${avatar.mimeType};base64,${Buffer.from(avatar.data).toString("base64")}` : null,
+    likes: votes,
     activeSessions: refreshTokens,
   };
 }

@@ -148,29 +148,31 @@ describe("groupes", () => {
     expect(notifs.body.notifications[0]).toMatchObject({ type: "MEMBER_JOINED", actor: { name: "Chloé Martin" } });
   });
 
-  it("proposer, voter, classer, marquer comme vu", async () => {
+  it("proposer, liker, classer, marquer comme vu", async () => {
     const { emma, chloe, groupId } = await setupGroup();
 
     const p1 = await send(chloe.agent, "post", `/groups/${groupId}/proposals`, { mediaType: "movie", tmdbId: 10, title: "Titre forgé" });
     expect(p1.status).toBe(201);
     expect(p1.body.proposal.media.title).toBe("Film 10"); // le titre vient de TMDB, pas du client
-    expect(p1.body.proposal).toMatchObject({ score: 1, myVote: 1 });
+    expect(p1.body.proposal).toMatchObject({ likes: 1, liked: true }); // la personne qui propose aime son titre
 
     const p2 = await send(emma.agent, "post", `/groups/${groupId}/proposals`, { mediaType: "tv", tmdbId: 20 });
     expect((await send(emma.agent, "post", `/groups/${groupId}/proposals`, { mediaType: "tv", tmdbId: 20 })).status).toBe(409);
 
-    // Emma vote pour la proposition de Chloé → 2 points, Chloé est notifiée
-    const vote = await send(emma.agent, "put", `/groups/${groupId}/proposals/${p1.body.proposal.id}/vote`, { value: 1 });
-    expect(vote.body.proposal).toMatchObject({ score: 2, myVote: 1, upvotes: 2 });
+    // Emma like la proposition de Chloé → 2 likes, Chloé est notifiée
+    const like = await send(emma.agent, "put", `/groups/${groupId}/proposals/${p1.body.proposal.id}/like`, { liked: true });
+    expect(like.body.proposal).toMatchObject({ likes: 2, liked: true });
+    expect(like.body.proposal.likers).toHaveLength(2);
     const chloeNotifs = await chloe.agent.get("/me/notifications");
     expect(chloeNotifs.body.notifications.map((n: { type: string }) => n.type)).toEqual(expect.arrayContaining(["PROPOSAL", "VOTE"]));
 
-    // Chloé vote contre la série d'Emma → 0 point
-    await send(chloe.agent, "put", `/groups/${groupId}/proposals/${p2.body.proposal.id}/vote`, { value: -1 });
-    expect((await send(chloe.agent, "put", `/groups/${groupId}/proposals/${p2.body.proposal.id}/vote`, { value: 2 })).status).toBe(400);
+    // Emma retire son propre like de sa série → 0 like
+    await send(emma.agent, "put", `/groups/${groupId}/proposals/${p2.body.proposal.id}/like`, { liked: false });
+    expect((await send(chloe.agent, "put", `/groups/${groupId}/proposals/${p2.body.proposal.id}/like`, { liked: "oui" })).status).toBe(400);
+    expect((await send(chloe.agent, "put", `/groups/${groupId}/proposals/${p2.body.proposal.id}/vote`, { value: 1 })).status).toBe(404);
 
     const list = await chloe.agent.get(`/groups/${groupId}/proposals?tab=toWatch`);
-    expect(list.body.proposals.map((p: { score: number }) => p.score)).toEqual([2, 0]);
+    expect(list.body.proposals.map((p: { likes: number }) => p.likes)).toEqual([2, 0]);
 
     // Chloé ne peut pas supprimer la proposition d'Emma… mais Emma (créatrice) peut supprimer celle de Chloé
     expect((await send(chloe.agent, "delete", `/groups/${groupId}/proposals/${p2.body.proposal.id}`)).status).toBe(403);
@@ -566,24 +568,29 @@ describe("notifications : suivi de liste, pagination, temps réel", () => {
   });
 });
 
-describe("propositions : score stocké et pagination", () => {
-  it("le score suit les votes (ajout, changement, retrait)", async () => {
+describe("propositions : likes stockés et pagination", () => {
+  it("le compteur suit les likes (ajout, doublon, retrait)", async () => {
     const emma = await newUser("Emma Dupont", "emma@example.com");
     const chloe = await newUser("Chloé Martin", "chloe@example.com");
     const groupId = (await send(emma.agent, "post", "/groups", { name: "Groupe" })).body.group.id;
     await send(chloe.agent, "post", "/groups/join", { code: (await emma.agent.get(`/groups/${groupId}`)).body.group.inviteCode });
     const p = (await send(emma.agent, "post", `/groups/${groupId}/proposals`, { mediaType: "movie", tmdbId: 1 })).body.proposal;
-    expect(p.score).toBe(1);
+    expect(p.likes).toBe(1);
 
-    const vote = (value: number) => send(chloe.agent, "put", `/groups/${groupId}/proposals/${p.id}/vote`, { value });
-    expect((await vote(1)).body.proposal.score).toBe(2);
-    expect((await vote(-1)).body.proposal.score).toBe(0);
-    expect((await vote(-1)).body.proposal.score).toBe(0); // même vote : pas de double comptage
-    expect((await vote(0)).body.proposal.score).toBe(1);
+    const like = (liked: boolean) => send(chloe.agent, "put", `/groups/${groupId}/proposals/${p.id}/like`, { liked });
+    expect((await like(true)).body.proposal).toMatchObject({ likes: 2, liked: true });
+    expect((await like(true)).body.proposal.likes).toBe(2); // déjà liké : pas de double comptage
+    expect((await like(false)).body.proposal).toMatchObject({ likes: 1, liked: false });
+    expect((await like(false)).body.proposal.likes).toBe(1); // retirer deux fois : pas de négatif
     expect((await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } })).score).toBe(1);
+
+    // Liker / retirer / liker à nouveau ne notifie qu'une fois
+    await like(true);
+    const notifs = await emma.agent.get("/me/notifications");
+    expect(notifs.body.notifications.filter((n: { type: string }) => n.type === "VOTE")).toHaveLength(1);
   });
 
-  it("pagine par 30, triées par score puis ancienneté", async () => {
+  it("pagine par 30, triées par likes puis ancienneté", async () => {
     const emma = await newUser("Emma Dupont", "emma@example.com");
     const groupId = (await send(emma.agent, "post", "/groups", { name: "Groupe" })).body.group.id as string;
     const me = await prisma.user.findUniqueOrThrow({ where: { email: "emma@example.com" } });
@@ -602,7 +609,7 @@ describe("propositions : score stocké et pagination", () => {
       })),
     });
 
-    const all: { score: number; createdAt: string }[] = [];
+    const all: { likes: number; createdAt: string }[] = [];
     let offset: number | null = 0;
     while (offset !== null) {
       const res: request.Response = await emma.agent.get(`/groups/${groupId}/proposals?tab=toWatch&offset=${offset}`);
@@ -613,7 +620,7 @@ describe("propositions : score stocké et pagination", () => {
     expect(all).toHaveLength(70);
     for (let i = 1; i < all.length; i++) {
       const [a, b] = [all[i - 1]!, all[i]!];
-      expect(a.score > b.score || (a.score === b.score && a.createdAt <= b.createdAt)).toBe(true);
+      expect(a.likes > b.likes || (a.likes === b.likes && a.createdAt <= b.createdAt)).toBe(true);
     }
   });
 });

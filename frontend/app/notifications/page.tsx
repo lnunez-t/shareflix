@@ -30,7 +30,7 @@ function describe(n: Notification) {
     case "PROPOSAL":
       return <>a proposé <b>{title}</b> dans <b>{group}</b></>;
     case "VOTE":
-      return <>a voté pour <b>{title}</b> dans <b>{group}</b></>;
+      return <>a aimé <b>{title}</b> dans <b>{group}</b></>;
     case "MEMBER_JOINED":
       return <>a rejoint <b>{group}</b></>;
     case "REVIEW":

@@ -12,7 +12,7 @@ import Input from "@/components/Input";
 import MediaPicker from "@/components/MediaPicker";
 import MobileHeader from "@/components/MobileHeader";
 import { MediaRow } from "@/components/MovieCard";
-import RatingButton from "@/components/RatingButton";
+import LikeButton from "@/components/LikeButton";
 import Sheet from "@/components/Sheet";
 import { EmptyState, ErrorState, Spinner } from "@/components/States";
 import Tabs from "@/components/Tabs";
@@ -81,15 +81,15 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
   }
   const g = group.data!.group;
 
-  async function vote(p: Proposal, value: -1 | 0 | 1) {
-    // Mise à jour optimiste, corrigée par la réponse du serveur.
-    const optimistic = { ...p, myVote: value, score: p.score - p.myVote + value } as Proposal;
-    replace(optimistic);
+  async function toggleLike(p: Proposal, liked: boolean) {
+    // Mise à jour optimiste, corrigée par la réponse du serveur. L'ordre ne change qu'au prochain
+    // chargement, pour que la ligne ne saute pas sous le doigt.
+    replace({ ...p, liked, likes: p.likes + (liked ? 1 : -1) });
     try {
-      const { proposal } = await api.groups.vote(id, p.id, value);
+      const { proposal } = await api.groups.like(id, p.id, liked);
       replace(proposal);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Vote impossible.");
+      setError(err instanceof ApiError ? err.message : "Like impossible.");
       reloadProposals();
     }
   }
@@ -161,7 +161,7 @@ function GroupContent({ id, openInvite }: { id: string; openInvite: boolean }) {
               subtitle={<>Proposé par {p.proposedBy.name}</>}
               right={
                 <div className="flex items-center gap-1">
-                  {p.status === "TO_WATCH" && <RatingButton score={p.score} myVote={p.myVote} onVote={(v) => vote(p, v)} />}
+                  {p.status === "TO_WATCH" && <LikeButton likes={p.likes} liked={p.liked} onToggle={(liked) => toggleLike(p, liked)} />}
                   <button type="button" onClick={() => setSelected(p)} aria-label="Options" className="rounded-full p-1.5 text-[#A1A1AA] hover:bg-white/10 hover:text-white">
                     <MoreIcon size={18} />
                   </button>
@@ -416,7 +416,7 @@ function ProposalActions({
     <div className="flex flex-col gap-2">
       {error && <FormAlert>{error}</FormAlert>}
       <p className="text-sm text-[#A1A1AA]">
-        Proposé par {proposal.proposedBy.name} • {proposal.upvotes} pour, {proposal.downvotes} contre
+        Proposé par {proposal.proposedBy.name} • {proposal.likes} like{proposal.likes > 1 ? "s" : ""}
       </p>
       <Link href={`/movie/${proposal.media.mediaType}-${proposal.media.tmdbId}`} className="rounded-2xl bg-[#1E1E28] px-4 py-3.5 text-sm font-medium hover:bg-[#2A2A36]">
         Voir la fiche

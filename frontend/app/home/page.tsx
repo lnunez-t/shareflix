@@ -9,7 +9,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useLiveNotifications } from "@/components/NotificationsProvider";
 import { AvatarStack, GroupAvatar } from "@/components/Avatar";
 import FloatingActionButton from "@/components/FloatingActionButton";
-import { BellIcon, ChevronRightIcon, PlusIcon, SearchIcon, UsersIcon } from "@/components/Icons";
+import { BellIcon, ChevronRightIcon, HeartIcon, PlusIcon, SearchIcon, UsersIcon } from "@/components/Icons";
 import { MediaRow } from "@/components/MovieCard";
 import Sheet from "@/components/Sheet";
 import { EmptyState, ErrorState, SectionHeader, Spinner } from "@/components/States";
@@ -119,7 +119,7 @@ function HomeContent() {
                       media={p.media}
                       subtitle={
                         <div className="flex items-center gap-2">
-                          <AvatarStack users={p.voters} max={3} size={20} extra={Math.max(0, p.upvotes - p.voters.length)} />
+                          <AvatarStack users={p.likers} max={3} size={20} extra={Math.max(0, p.likes - p.likers.length)} />
                           <Link href={`/groups/${p.group.id}`} className="truncate hover:text-white">
                             {p.group.name}
                           </Link>
@@ -128,12 +128,13 @@ function HomeContent() {
                       right={
                         <Link
                           href={`/groups/${p.group.id}`}
-                          aria-label={`Score ${p.score}, ouvrir le groupe`}
-                          className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-bold ${
-                            p.score > 0 ? "bg-[#FF3B6B] text-white" : "bg-[#2A2A36] text-[#A1A1AA]"
+                          aria-label={`${p.likes} like${p.likes > 1 ? "s" : ""}, ouvrir le groupe`}
+                          className={`flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-2 text-xs font-bold ${
+                            p.likes > 0 ? "bg-[#FF3B6B] text-white" : "bg-[#2A2A36] text-[#A1A1AA]"
                           }`}
                         >
-                          {p.score > 0 ? `+${p.score}` : p.score}
+                          <HeartIcon size={12} filled={p.likes > 0} />
+                          {p.likes}
                         </Link>
                       }
                     />

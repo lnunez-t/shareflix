@@ -120,7 +120,7 @@ seule adresse, les cookies de session fonctionnent donc sans nom de domaine.
 | Recherche, tendances, genres | `/search` | `GET /catalog/trending · search · genres · discover` |
 | Fiche film / série | `/movie/movie-123` ou `tv-123` | `GET /catalog/:type/:id`, `PUT …/watched`, `PUT/DELETE …/review` |
 | Groupes, création, invitation, photo | `/groups`, `/groups/join?code=…` | `GET/POST /groups`, `POST /groups/join`, `GET/PUT/DELETE /groups/:id/photo` |
-| Groupe : propositions et votes | `/groups/:id` | `…/proposals`, `PUT …/proposals/:pid/vote` |
+| Groupe : propositions et likes | `/groups/:id` | `…/proposals`, `PUT …/proposals/:pid/like` |
 | Mes listes / listes suivies | `/lists`, `/lists/:id` | `/lists`, `/lists/:id/items`, `/lists/:id/follow` |
 | Notifications (temps réel, pagination) | `/notifications` | `GET /me/notifications?cursor=…`, `POST /me/notifications/read`, `GET /me/events` (SSE) |
 | Profil (photo, pseudo), paramètres | `/profile`, `/profile/settings` | `GET/PATCH /me/profile`, `PUT/DELETE /me/avatar`, `POST /auth/change-password` |
