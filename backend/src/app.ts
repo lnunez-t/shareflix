@@ -3,7 +3,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env, frontendOrigins } from "./config.js";
-import { csrfGuard, rateLimiters } from "./middleware/security.js";
+import { clientIp, csrfGuard, rateLimiters } from "./middleware/security.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 import { IMAGE_BODY_LIMIT } from "./lib/images.js";
 import { authRouter } from "./routes/auth.routes.js";
@@ -44,6 +44,11 @@ export function createApp() {
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
+  });
+  // Diagnostic : l'IP que l'API attribue à la personne qui appelle (la sienne, rien d'autre).
+  // Deux appareils sur deux réseaux différents doivent obtenir deux IP différentes.
+  app.get("/health/ip", (req, res) => {
+    res.json(clientIp(req));
   });
   app.use("/auth", authRouter);
   app.use("/catalog", catalogRouter);

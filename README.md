@@ -113,8 +113,15 @@ Vercel → projet → Settings → Functions → Function Region.
 
 - **Notifications** : pas de flux temps réel (une fonction Vercel est coupée au bout de 300 s et chaque requête
   peut arriver sur une instance différente). En mode `poll`, la pastille se met à jour toutes les 30 s.
-- **Limitation de débit par IP** : gardée en mémoire, donc propre à chaque instance (moins stricte).
+- **Limitation de débit** : gardée en mémoire, donc propre à chaque instance (moins stricte).
   Le verrouillage d'un compte après 5 échecs de connexion, lui, est en base et reste efficace.
+  Sur Vercel, l'IP du visiteur est lue dans les en-têtes posés par Vercel (`x-vercel-forwarded-for`,
+  `x-real-ip`). Connexion et mot de passe oublié sont comptés **par IP et par compte**, pour qu'une même
+  IP partagée ne bloque pas tout le monde. Vérification : ouvrir `https://<site>/api/health/ip` depuis
+  deux réseaux (wifi et 4G) ; les deux IP doivent être différentes. Les limites atteintes apparaissent
+  dans les logs (« Limite … atteinte »).
+- **Supabase Data API** : RLS est activé sur toutes les tables, sans policy (migration `enable_rls`),
+  donc rien n'est lisible via l'API REST de Supabase. Toute nouvelle table doit l'activer dans sa migration.
 - Deux adresses `*.vercel.app` distinctes ne partagent pas de cookies : toujours passer par `/api` du frontend.
 
 ## Sauvegardes

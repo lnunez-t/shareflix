@@ -397,3 +397,25 @@ describe("confirmation de l'adresse e-mail", () => {
     expect(again.body.alreadyVerified).toBe(true);
   });
 });
+
+describe("IP du visiteur (/health/ip)", () => {
+  it("ignore les en-têtes d'IP hors Vercel (impossible de choisir son IP)", async () => {
+    const res = await request(app).get("/health/ip").set("X-Real-IP", "203.0.113.7");
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe("req.ip");
+    expect(res.body.ip).not.toBe("203.0.113.7");
+  });
+
+  it("sur Vercel, lit l'IP posée par Vercel", async () => {
+    process.env.VERCEL = "1";
+    try {
+      const res = await request(app)
+        .get("/health/ip")
+        .set("X-Vercel-Forwarded-For", "198.51.100.4, 10.0.0.1")
+        .set("X-Real-IP", "203.0.113.7");
+      expect(res.body).toEqual({ ip: "198.51.100.4", source: "x-vercel-forwarded-for" });
+    } finally {
+      delete process.env.VERCEL;
+    }
+  });
+});
