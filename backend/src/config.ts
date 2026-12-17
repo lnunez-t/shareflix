@@ -5,7 +5,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1),
-  FRONTEND_URL: z.url(),
+  /** Adresse(s) du frontend, séparées par des virgules : la première sert aux liens des e-mails,
+   *  toutes sont acceptées comme origine (ex. adresse Vercel + nom de domaine). */
+  FRONTEND_URL: z
+    .string()
+    .transform((v) => v.split(",").map((u) => u.trim().replace(/\/+$/, "")).filter(Boolean))
+    .pipe(z.array(z.url("FRONTEND_URL doit contenir des URL complètes (https://…)")).min(1)),
   JWT_ACCESS_SECRET: z
     .string()
     .min(32, "JWT_ACCESS_SECRET doit faire au moins 32 caractères"),
@@ -44,6 +49,9 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === "production";
+/** Origines autorisées (CORS + contrôle CSRF) et adresse publique principale du frontend. */
+export const frontendOrigins = env.FRONTEND_URL.map((u) => new URL(u).origin);
+export const frontendUrl = env.FRONTEND_URL[0]!;
 
 export const authConfig = {
   /** Durée de vie de l'access token (JWT) : courte, il n'est pas révocable. */

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { rateLimit, type Options } from "express-rate-limit";
-import { env } from "../config.js";
+import { env, frontendOrigins } from "../config.js";
 import { HttpError } from "../lib/errors.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -13,7 +13,9 @@ export function csrfGuard(req: Request, _res: Response, next: NextFunction) {
   if (SAFE_METHODS.has(req.method)) return next();
 
   const origin = req.get("origin");
-  if (origin && origin !== env.FRONTEND_URL) {
+  if (origin && !frontendOrigins.includes(origin)) {
+    // Visible dans les logs (Vercel : Runtime Logs) pour corriger FRONTEND_URL.
+    console.warn(`Origine refusée : ${origin} (autorisées : ${frontendOrigins.join(", ")})`);
     return next(new HttpError(403, "FORBIDDEN_ORIGIN", "Origine non autorisée."));
   }
   // Un corps (ou un Content-Type annoncé) doit être du JSON : un formulaire HTML ne peut pas en envoyer.

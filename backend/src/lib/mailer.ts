@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { authConfig, env, isProd } from "../config.js";
+import { authConfig, env, frontendUrl, isProd } from "../config.js";
 
 const transporter = env.SMTP_HOST
   ? nodemailer.createTransport({
@@ -34,7 +34,7 @@ function escapeHtml(s: string) {
 }
 
 export async function sendPasswordResetEmail(to: string, name: string, token: string) {
-  const url = `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
+  const url = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
   const minutes = Math.round(authConfig.resetTokenTtlSeconds / 60);
   const text = [
     `Bonjour ${name},`,
@@ -83,7 +83,7 @@ export async function sendAccountDeletedEmail(to: string, name: string) {
 }
 
 export async function sendVerifyEmail(to: string, name: string, token: string) {
-  const url = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
+  const url = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
   const hours = Math.round(authConfig.verifyEmailTokenTtlSeconds / 3600);
   const text = [
     `Bonjour ${name},`,

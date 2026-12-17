@@ -2,7 +2,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import { env } from "./config.js";
+import { env, frontendOrigins } from "./config.js";
 import { csrfGuard, rateLimiters } from "./middleware/security.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 import { IMAGE_BODY_LIMIT } from "./lib/images.js";
@@ -21,7 +21,7 @@ export function createApp() {
   app.use(helmet());
   app.use(
     cors({
-      origin: env.FRONTEND_URL,
+      origin: frontendOrigins,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
       allowedHeaders: ["Content-Type"],
